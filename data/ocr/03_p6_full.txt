@@ -1,0 +1,41 @@
+NSE
+Continuation Sheet
+National Stock Exchange of India Limited
+prescribed
+in
+the
+SEBI
+cyber
+security
+circular
+no
+SEBI/HO/ITD-
+1/ITD_CSC_EXT/P/CIR/2024/113 dated August 20, 2024, other SEBI / Exchanges directives
+from time to time.
+c. Brokers shall be required to have OAuth (Open Authentication) based authentication only or any
+authentication mechanism allowed / communicated by the Exchange / SEBI from time to time.
+d. The IBT / STWT / Client API / Vendor API system shall have sufficient security features including
+password protection for the user and user ID, automatic expiry of passwords at the end of a
+reasonable duration, and re-initialisation of access on entering fresh passwords. System shall
+authenticate client access to IBT / STWT / other API through two factor authentication
+are not permitted, and access is being provided only through a unique vendor client specific APl
+key and static IP whitelisted by the broker for retail users and unique vendor APl key and
+whitelisted IP for algo providers to ensure identification and traceability of algo provider and the
+end user i.e. investor.
+f. The brokers shall be fully responsible and liable for all orders emanating through their IBT /
+STWT / Client API / Vendor API systems. It shall be the responsibility of the broker to ensure
+that only clients who fulfil the eligibility criteria are permitted to use the IBT / STWT / Client API
+/ Vendor API facility.
+g. Brokers may take such other measures and implement such other safeguards as they deem fit
+to ensure security and integrity of transactions.
+h. All Retail Algorithms, including those provided by empanelled Algo providers should be hosted
+on brokers' cloud servers.
+J. Notes -
+1. These standards do not apply to trading under Direct Market Access (DMA), which will remain
+governed by the relevant provisions.
+2. The broker may charge the client fees/subscription charges for providing the APl services
+which will be over and above the brokerage charged to the client including any charges levied
+by the stock exchanges for algorithm registration and recovered from the client.
+3. The stock exchanges will have the authority to kill any rogue algo(s) in case it is impacting the
+market.
+Page 6 of 6

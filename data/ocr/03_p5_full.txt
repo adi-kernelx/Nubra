@@ -1,0 +1,28 @@
+NSE
+Continuation Sheet
+National Stock Exchange of India Limited
+4. Any broker who has a commercial, technical, or combined arrangement with an exchange-
+manner as specified by the Exchanges from time to time. The broker must also notify the
+exchanges if the arrangement is terminated or ended.
+5. The broker should carry out adequate due diligence in relation to the algo provider and ensure
+that the algo provider is not involved in any misconduct or violation of securities laws. The broker
+must immediately report instances of such violations to the respective Exchange (s).
+F. Threshold Orders Per Second (OPS)
+The Threshold Order Per Second is initially set at not exceeding 10 orders per second per exchange
+/segment and may be adjusted by the stock exchanges as needed after due notice to the market. The
+broker may set its own threshold order per second limit at client level which may vary from client to
+G. Algo ID tagging
+Exchanges shall issue appropriate tagging mechanisms for registered and registration free algo
+provided by the Exchange in order to establish audit trail.
+H. Risk Management
+Brokers shall comply with the relevant requirements for Internet Based Trading (IBT), Securities
+trading using Wireless Technology (STWT), Risk Management and guidelines on Decision Support
+Tools / Algorithms trading
+Reference - NSE consolidated circular NSE/MSD/67753 dated April 29, 2025.
+I. Operational Specifications for providing algo through IBT / STWT / Client APl and Vendor APl
+In addition to the guidelines mentioned in para 8.1 of NSE Circular dated April 29, 2025, the
+following shall be ensured -
+a. The broker should ensure sound audit trail for all IBT / STWT / Client API /Nendor API orders and
+trades and be able to provide identification of actual user and user-id for all such orders and
+trades. The audit trail data should be available for at least 5 years.
+Page 5 of 6

@@ -1,0 +1,14 @@
+S3I
+SecuritiesandExchangeBoardof India
+AnnexureIV
+Block Diagram of the STP System for inter STP Service Provider
+Transfer of messages
+Sending STP Service Provider
+Sending STP User
+STP CENTRALISEΦ
+HUB
+Recipient STP ServiceProvider
+Receiving STP User
+Message flow
+Acknowledgement
+151

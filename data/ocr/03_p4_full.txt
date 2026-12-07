@@ -1,0 +1,33 @@
+NSE
+Continuation Sheet
+National Stock Exchange of India Limited
+2. To register the algorithm, the client must provide the necessary details to the broker, who will
+forward this information to the relevant exchange(s). The exchange(s) will register the algorithm
+and issue a registration ID, which will be communicated by the broker to the client. The orders
+will be tagged with the exchange-provided algorithm ID(s).
+3. If a client desires to make any changes to the algorithm it is the client's responsibility to inform
+the broker. The broker will then notify the exchange and seek appropriate registration updation.
+4. Tech savvy retail investors' shall also include retail investors who get the Algos developed
+through third parties /others.
+D. Broker generated algos
+1. Brokers may also create and offer various algorithms to their clients. Each algorithm created by
+the broker will be registered with the exchange, and an exchange-specific algorithm ID will be
+obtained.
+2. The broker can offer these algorithms to clients, providing the relevant details about the
+algorithm to those using it. All client orders executed through these algorithms must include the
+appropriate exchange algorithm ID.
+3. If there are any changes to the logic of a broker-generated algorithm, these modifications will be
+reported to the exchange, and the necessary approvals will be updated accordingly.
+E. Algos provided by algo provider
+1. All algorithm (Algo) providers must be empanelled with exchanges in accordance with the
+guidelines set by each exchange. The algo provider(s) must be registered with each exchange
+where the algorithms are intended to trade.
+2. The empanelled algo providers shall register all their algos with the exchange and the stock
+exchanges shall assign a unique algo ID to each such algo. Such unique algo IDs may be used
+across members once registered.
+3. The broker may enter into a commercial arrangement with the algo provider, which may include
+sharing of fees. Additionally, the broker may establish a technical arrangement with the algo
+provider to integrate the broker's trading systems (via API or other means) with the algo
+provider's technology platform. Clients will have the option to access the broker's trading
+systems through the technology services provided by the algo provider.
+Page 4 of 6

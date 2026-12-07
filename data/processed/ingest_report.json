@@ -1,0 +1,146 @@
+{
+  "01": {
+    "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+    "pages": 6,
+    "pages_skipped": 0,
+    "chunks": 11,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "02": {
+    "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+    "pages": 3,
+    "pages_skipped": 0,
+    "chunks": 9,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "03": {
+    "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+    "pages": 6,
+    "pages_skipped": 0,
+    "chunks": 16,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 2,
+    "tables": 0
+  },
+  "04": {
+    "document": "04_NSE_2025-07-22_Retail-Algo-Covering-Circular.pdf",
+    "pages": 1,
+    "pages_skipped": 0,
+    "chunks": 1,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "05": {
+    "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+    "pages": 16,
+    "pages_skipped": 0,
+    "chunks": 43,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 6
+  },
+  "06": {
+    "document": "06_NSE_2025-07-22_Annexure-2_Empanelment-Criteria.pdf",
+    "pages": 1,
+    "pages_skipped": 0,
+    "chunks": 2,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "07": {
+    "document": "07_NSE_2025-07-22_Annexure-9_Client-Terms.pdf",
+    "pages": 2,
+    "pages_skipped": 0,
+    "chunks": 14,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "08": {
+    "document": "08_NSE_2025-09-19_Corrigendum.pdf",
+    "pages": 4,
+    "pages_skipped": 0,
+    "chunks": 13,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "09": {
+    "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+    "pages": 3,
+    "pages_skipped": 0,
+    "chunks": 5,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "10": {
+    "document": "10_NSE_2025-04-29_Trading-Software-Circular.pdf",
+    "pages": 53,
+    "pages_skipped": 0,
+    "chunks": 179,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 19
+  },
+  "11": {
+    "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+    "pages": 74,
+    "pages_skipped": 0,
+    "chunks": 241,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 27
+  },
+  "12": {
+    "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+    "pages": 3,
+    "pages_skipped": 0,
+    "chunks": 6,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 2
+  },
+  "13": {
+    "document": "13_SEBI_RA-Regulations_as-of-2025-11-25.pdf",
+    "pages": 38,
+    "pages_skipped": 0,
+    "chunks": 130,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "14": {
+    "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+    "pages": 38,
+    "pages_skipped": 0,
+    "chunks": 131,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 0
+  },
+  "15": {
+    "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+    "pages": 107,
+    "pages_skipped": 0,
+    "chunks": 220,
+    "deleted_redline_chars": 0,
+    "ocr_chunks": 0,
+    "tables": 19
+  },
+  "16": {
+    "document": "16_SEBI_2026-06_Trading-Software-and-2FA.pdf",
+    "pages": 244,
+    "pages_skipped": 2,
+    "chunks": 489,
+    "deleted_redline_chars": 145276,
+    "ocr_chunks": 1,
+    "tables": 72
+  }
+}

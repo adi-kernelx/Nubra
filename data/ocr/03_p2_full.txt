@@ -1,0 +1,34 @@
+NSE
+ContinuationSheet
+National Stock Exchange of India Limited
+Annexure
+Implementation Standards for safer participation of retail investors in Algorithmic trading
+(Under Clause 7 of the SEBI circular ref. SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/0000013
+dated 4-Feb-2025)
+A. API Access Standards for Clients in Trading
+1. Stockbrokers may provide their clients with API access to their trading systems. To gain access,
+clients must mandatorily provide the stockbroker with a static IP address(es) which will be
+mapped to the API Keys from which they will connect to the broker's trading platform via API.
+(secondary) for the purpose of connectivity redundancy
+3. Multiple API keys can be given to the same client (for connecting to different segments, running
+different algos, etc.). When the client takes the facility of Multiple API keys, then each such APl
+key may be mapped to the same primary/ secondary static IPs of that client only or may have
+4. When the clients have taken multiple APl keys, the broker will ensure that non-registered algos
+are run only through one of the predefined APl keys. Other APl keys can be used only for
+registered algos.
+5. The need for static IP is mandatory for APl access for client generated algos and for algos
+generated via empanelled algo provider(s) using Vendor APl Key or by the broker. In case of
+client generated algos, the static IP shall be that of the client whereas, in case of algos generated
+via empanelled algo provider(s), the static IP shall be that of the vendor or the client. For the
+broker-generated algos, the static IP shall be that of the broker or the client.
+6. Clients will have the ability to update their mapped static IP addresses as needed, but not more
+than once a calendar week. Clients may reach out to the broker in extraordinary cases where
+they have already updated the static IP once a week but need to make changes due to
+extenuating circumstances.
+7. A static IP can only be mapped to one client at a time. However, static IPs can be shared between
+SEBI/HO/MIRSD/MIRSD-PoD1/P/CIR/2024/169 dated 3 December 2024. The client shall
+provide a written request / email from registered email / request using 2FA validation to the
+broker for sharing the static IP to such family.
+8. All APl sessions shall be compulsorily logged out every day before the start of the next trading
+day.
+Page 2 of 6

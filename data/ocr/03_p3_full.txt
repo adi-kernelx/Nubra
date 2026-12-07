@@ -1,0 +1,32 @@
+NSE
+Continuation Sheet
+National Stock Exchange of India Limited
+9. A Member Client API Enablement Annexure may be specified by the Exchanges from time to
+time.
+B. Standards around APls without registering algo
+1. Clients can use APl connectivity only for implementing automated trading systems, computer
+algorithms, or other software-based trading solutions to automate the buying and selling of
+securities/ contracts on the secondary markets. Such API connectivity should be equipped with
+the necessary RMS checks by the brokers.
+2. The Threshold Order Per Second (TOPS) is initially set at not exceeding 10 orders per second
+and may be adjusted by the stock exchanges as needed after due notice to the market. If the
+flow of algo orders from the client to the broker via APl is below the defined Threshold Order Per
+Second (TOPS) i.e. 10 OPS per exchange, the client will not be required to register for algorithmic
+trading from the broker's system. The threshold will be applied basis the calendar clock second
+of the broker server.
+3. All such algo orders via API which are below the defined Threshold Order Per Second (TOPS),
+shall also be tagged as 'Algo'. However, such orders tagged as algos by the client wouldn't
+require registration with the Exchange and a generic algo ID shall be provided by the Exchange
+for such Algos. Such algos shall satisfy necessary conditions related to Risk Management (Refer
+Section 'H' for details).
+contracts/securities for client algos. The brokers will ensure that their APls do not permit such
+restricted orders/contracts/securities.
+5. If the broker receives orders that exceed the Threshold OPs limit, the broker shall reject/ not
+accept/not process any orders exceeding the OPs limit, in accordance with their policy.
+6. Every broker providing APl connectivity to clients for trading should have the capability to
+C. Standards for clients generated registered algos
+1. If a client wishes to place orders at a speed exceeding the Threshold Order Per Second (OPS)
+i.e. 10 OPS, they must register their algorithm with each Exchange where the algorithm is
+intended to be used. The Exchanges will formulate a simplified registration and compliance
+framework for orders up to a certain threshold.
+Page 3 of 6
