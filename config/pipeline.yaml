@@ -1,0 +1,32 @@
+retrieval:
+  bm25_k1: 1.5
+  bm25_b: 0.75
+  per_query_k: 30
+  rrf_k: 60
+  rerank_candidates: 24
+  rerank_max_concurrency: 2
+  final_k: 12
+  amendment_expansion_k: 2
+  embed_model: "BAAI/bge-small-en-v1.5"
+  rerank_model: "Xenova/ms-marco-MiniLM-L-6-v2"
+
+reliability:
+  attempts_per_model: 2
+  backoff_base_s: 0.5
+  backoff_cap_s: 8
+  breaker_failure_threshold: 5
+  breaker_window_s: 30
+  breaker_cooldown_s: 20
+  limit_safety: 0.9
+
+steps:
+  analyze:
+    max_tokens: 400
+  draft:
+    max_tokens: 2000
+  verify:
+    max_tokens: 600
+    enabled: true
+
+context_max_chunks: 14
+max_in_flight: 64

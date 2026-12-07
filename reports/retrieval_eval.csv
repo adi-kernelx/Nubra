@@ -1,0 +1,6 @@
+config,recall_at_5,recall_at_12,mrr_at_12,mean_latency_ms
+bm25,0.85,0.9,0.5017,16.76
+dense,0.65,0.8,0.4743,23.13
+hybrid,0.8,0.95,0.5131,21.57
+hybrid+rerank,0.95,1.0,0.6354,2295.26
+hybrid+rerank+expansion,0.95,1.0,0.6354,2435.85
