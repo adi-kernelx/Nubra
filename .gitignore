@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/cache/
+implementation_plan.md
+Compliance Planner - Documents/
+AI Engineer Intern Assignment (1).pdf
+*.egg-info/
+.~lock.*

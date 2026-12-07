@@ -1,0 +1,99 @@
+models:
+  # list price used for optimisation; free tier used in development
+  - id: groq-llama-8b
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: llama-3.1-8b-instant
+    price_per_million_tokens:
+      input: 0.05
+      output: 0.08
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 6000
+      requests_per_day: 14400
+      tokens_per_day: 500000
+    supports_json_mode: true
+    timeout_s: 60
+
+  # list price used for optimisation; free tier used in development
+  - id: groq-llama-70b
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: llama-3.3-70b-versatile
+    price_per_million_tokens:
+      input: 0.59
+      output: 0.79
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 12000
+      requests_per_day: 1000
+      tokens_per_day: 100000
+    supports_json_mode: true
+    timeout_s: 60
+
+  # list price used for optimisation; free tier used in development
+  - id: groq-gpt-oss-120b
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: openai/gpt-oss-120b
+    price_per_million_tokens:
+      input: 0.15
+      output: 0.60
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 8000
+      requests_per_day: 1000
+      tokens_per_day: 200000
+    supports_json_mode: true
+    timeout_s: 60
+
+  # list price used for optimisation; free tier used in development
+  - id: gemini-flash
+    api: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    model: gemini-2.5-flash
+    price_per_million_tokens:
+      input: 0.30
+      output: 2.50
+    limits:
+      requests_per_minute: 10
+      tokens_per_minute: 250000
+      requests_per_day: 250
+    supports_json_mode: true
+    timeout_s: 60
+
+  # list price used for optimisation; free tier used in development
+  - id: gemini-flash-lite
+    api: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    model: gemini-2.5-flash-lite
+    price_per_million_tokens:
+      input: 0.10
+      output: 0.40
+    limits:
+      requests_per_minute: 15
+      tokens_per_minute: 250000
+      requests_per_day: 1000
+    supports_json_mode: true
+    timeout_s: 60
+
+  # list price used for optimisation; free tier used in development
+  - id: openrouter-free
+    api: openai
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model: google/gemma-4-31b-it:free
+    price_per_million_tokens:
+      input: 0.20
+      output: 0.40
+    limits:
+      requests_per_minute: 20
+      tokens_per_minute: 100000
+      requests_per_day: 50
+    supports_json_mode: false
+    timeout_s: 60
