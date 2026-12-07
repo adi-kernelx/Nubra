@@ -1,0 +1,237 @@
+boilerplate_patterns:
+  - "^National Stock Exchange of India Limited$"
+  - "^Toll Free No"
+  - "^Page \\d+ of \\d+$"
+  - "^Download Ref No"
+  - "^DownloadRefNo"
+  - "Email id"
+  - "^Continuation Sheet$"
+  - "^1800[- ]?266[- ]?0050"
+
+documents:
+  - id: "01"
+    file: 01_SEBI_2025-02-04_Retail-Algo-Framework.pdf
+    cite_file: 01_SEBI_2025-02-04_Retail-Algo-Framework.pdf
+    issuer: SEBI
+    title: "Safer participation of retail investors in Algorithmic trading"
+    date: "2025-02-04"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 2
+    notes: "Core SEBI retail algo framework: broker as principal, empanelled algo provider as agent, API/static IP, OAuth+2FA, white-box vs black-box (RA) rules."
+
+  - id: "02"
+    file: 02_SEBI_2025-09-30_Glide-Path.pdf
+    cite_file: 02_SEBI_2025-09-30_Glide-Path.pdf
+    issuer: SEBI
+    title: "Extension of timeline for implementation of SEBI Circular dated February 04, 2025 on 'Safer participation of retail investors in Algorithmic trading'"
+    date: "2025-09-30"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends:
+      - doc: "01"
+        paras:
+          - "Effective date extended from 2025-08-01 (and 2025-10-01 via 2025-07-29 circular) to 2025-10-01 for ready brokers"
+          - "Milestone 1: apply for retail algo product and at least one strategy registration by 2025-10-31"
+          - "Milestone 2: complete retail algo product and initial strategy registration by 2025-11-30"
+          - "Milestone 3: participate in exchange mock session by 2026-01-03"
+          - "Bar non-compliant brokers from onboarding new retail API algo clients w.e.f. 2026-01-05"
+          - "Full applicability of February 04, 2025 framework to all stock brokers w.e.f. 2026-04-01"
+    precedence: 2
+    notes: "Extends retail algo implementation timeline with phased milestones and sets 2026-04-01 full applicability."
+
+  - id: "03"
+    file: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    cite_file: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    issuer: NSE
+    title: "Safer participation of retail investors in Algorithmic trading (Implementation Standards)"
+    date: "2025-05-05"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 3
+    notes: "NSE implementation standards covering static IP, 10 OPS threshold, daily logout, API key rules, and client/vendor algo registration."
+
+  - id: "04"
+    file: 04_NSE_2025-07-22_Retail-Algo-Covering-Circular.pdf
+    cite_file: 04_NSE_2025-07-22_Retail-Algo-Covering-Circular.pdf
+    issuer: NSE
+    title: "Safer participation of Retail investors in Algorithmic trading - Detailed Operational Modalities"
+    date: "2025-07-22"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 3
+    notes: "NSE covering circular introducing Detailed Operational Modalities (Annexure I) and related annexures."
+
+  - id: "05"
+    file: 05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf
+    cite_file: 05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf
+    issuer: NSE
+    title: "Annexure I - Detailed operational modalities for empanelment of Algo Providers and registration of Retail Algo"
+    date: "2025-07-22"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 3
+    notes: "Detailed NSE operational modalities for algo order tagging, vendor empanelment, strategy registration, RMS, mock tests, and server hosting."
+
+  - id: "06"
+    file: 06_NSE_2025-07-22_Annexure-2_Empanelment-Criteria.docx
+    cite_file: 06_NSE_2025-07-22_Annexure-2_Empanelment-Criteria.pdf
+    issuer: NSE
+    title: "Annexure 2 - Criteria for Empanelment of 'Algo Provider'"
+    date: "2025-07-22"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 3
+    notes: "Eligibility, experience, ISO 27001, VAPT, net worth, and audit criteria for exchange empanelment of Algo Providers."
+
+  - id: "07"
+    file: 07_NSE_2025-07-22_Annexure-9_Client-Terms.docx
+    cite_file: 07_NSE_2025-07-22_Annexure-9_Client-Terms.pdf
+    issuer: NSE
+    title: "Annexure 9 - Terms and Conditions for API/Algo Provider facility used by the client"
+    date: "2025-07-22"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 3
+    notes: "Mandatory client terms and conditions governing retail use of broker API and Algo Provider facilities."
+
+  - id: "08"
+    file: 08_NSE_2025-09-19_Corrigendum.pdf
+    cite_file: 08_NSE_2025-09-19_Corrigendum.pdf
+    issuer: NSE
+    title: "Corrigendum to 'Safer participation of Retail investors in Algorithmic trading - Detailed Operational Modalities' - Update"
+    date: "2025-09-19"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends:
+      - doc: "05"
+        paras:
+          - "Para 2, table point 5"
+          - "Para 2.4.1.1 (1st level category - Front end)"
+          - "Annexure 1 undertaking paras 8, 9, 13, 41"
+          - "Annexure 3 point 3"
+          - "Annexure 4 auditor declaration (para deleted)"
+      - doc: "06"
+        paras:
+          - "Point 6 (ISO certification)"
+          - "Point 13 (cyber incident declaration)"
+    precedence: 3
+    notes: "Corrigendum revising NNF ID category, Algo Provider undertaking paras, provisional 3-month ISO 27001 empanelment, VAPT/CERT-In rules, and auditor declaration."
+
+  - id: "09"
+    file: 09_NSE_2025-11-03_Retail-Algo-FAQ.pdf
+    cite_file: 09_NSE_2025-11-03_Retail-Algo-FAQ.pdf
+    issuer: NSE
+    title: "Frequently Asked Questions (FAQs) - Safer participation of Retail investors in Algorithmic trading"
+    date: "2025-11-03"
+    status: subordinate
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 4
+    notes: "NSE FAQs clarifying tech-savvy static IP, broker server hosting, RA/black-box algo rules, and market/IOC order restrictions (circulars prevail)."
+
+  - id: "10"
+    file: 10_NSE_2025-04-29_Trading-Software-Circular.pdf
+    cite_file: 10_NSE_2025-04-29_Trading-Software-Circular.pdf
+    issuer: NSE
+    title: "Consolidated Circular for Non-Neat Frontend (NNF) Facility (2025)"
+    date: "2025-04-29"
+    status: superseded
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 3
+    notes: "2025 NSE consolidated NNF circular on trading front-ends, CTCL, IBT, algo trading, and order types; replaced by Doc 11."
+
+  - id: "11"
+    file: 11_NSE_2026-04-30_Trading-Software-Circular.pdf
+    cite_file: 11_NSE_2026-04-30_Trading-Software-Circular.pdf
+    issuer: NSE
+    title: "Consolidated Circular for Non-Neat Frontend (NNF) Facility (2026)"
+    date: "2026-04-30"
+    status: in_force
+    redline: false
+    supersedes: ["10"]
+    amends: []
+    precedence: 3
+    notes: "Current 2026 NSE consolidated NNF circular replacing Doc 10, covering NNF IDs, algo rules, mock tests, and restricted order types."
+
+  - id: "12"
+    file: 12_NSE_2026-11-20_Static-IP-Undertaking.pdf
+    cite_file: 12_NSE_2026-11-20_Static-IP-Undertaking.pdf
+    issuer: NSE
+    title: "Compliance with the guidelines on 'Safer participation of Retail investors in Algorithmic trading' - Tech-savvy Retail Investors"
+    date: "2026-11-20"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 3
+    notes: "Mandates static IP exclusively for genuine tech-savvy retail investors with signed client undertaking and penalties for misuse."
+
+  - id: "13"
+    file: 13_SEBI_RA-Regulations_as-of-2025-11-25.pdf
+    cite_file: 13_SEBI_RA-Regulations_as-of-2025-11-25.pdf
+    issuer: SEBI
+    title: "Securities and Exchange Board of India (Research Analysts) Regulations, 2014 (Amended upto November 25, 2025)"
+    date: "2025-11-25"
+    status: superseded
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 1
+    notes: "2025 consolidation of SEBI Research Analysts Regulations, 2014; superseded by Doc 14."
+
+  - id: "14"
+    file: 14_SEBI_RA-Regulations_as-of-2026-10-10.pdf
+    cite_file: 14_SEBI_RA-Regulations_as-of-2026-10-10.pdf
+    issuer: SEBI
+    title: "Securities and Exchange Board of India (Research Analysts) Regulations, 2014 (Amended upto October 10, 2026)"
+    date: "2026-10-10"
+    status: in_force
+    redline: false
+    supersedes: ["13"]
+    amends: []
+    precedence: 1
+    notes: "Current SEBI Research Analysts Regulations, 2014 replacing Doc 13, governing RA registration, eligibility, disclosures, and conduct."
+
+  - id: "15"
+    file: 15_SEBI_2026-02-06_RA-Master-Circular.pdf
+    cite_file: 15_SEBI_2026-02-06_RA-Master-Circular.pdf
+    issuer: SEBI
+    title: "Master Circular for Research Analysts"
+    date: "2026-02-06"
+    status: in_force
+    redline: false
+    supersedes: []
+    amends: []
+    precedence: 2
+    notes: "SEBI Master Circular for Research Analysts covering RAASB, fees, KYC, AI tools, model portfolios, disclosures, and record retention."
+
+  - id: "16"
+    file: 16_SEBI_2026-06_Trading-Software-and-2FA.pdf
+    cite_file: 16_SEBI_2026-06_Trading-Software-and-2FA.pdf
+    issuer: SEBI
+    title: "Chapter 2: Trading Software and Technology (with June 2026 changes)"
+    date: "2026-06-01"
+    status: in_force
+    redline: true
+    supersedes: []
+    amends: []
+    precedence: 2
+    notes: "Redlined SEBI Chapter 2 covering IBT, STWT, DMA, STP, algo trading, system audits, BCP/DR, cyber security, and 2FA. month-only date in source; day assumed 01"

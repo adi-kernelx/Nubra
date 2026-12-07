@@ -19,6 +19,7 @@ dependencies = [
     "rapidfuzz",
     "pymupdf",
     "python-docx",
+    "rapidocr_onnxruntime",
 ]
 
 [project.optional-dependencies]

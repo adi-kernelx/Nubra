@@ -1,6 +1,15 @@
 import typer
 
+from planner.ingest.run import run_ingest
+
 app = typer.Typer(help="Compliance Planner CLI.")
+
+
+@app.command()
+def ingest() -> None:
+    """Ingest all corpus documents into chunks and report."""
+    chunks, report = run_ingest()
+    typer.echo(f"Ingested {len(chunks)} chunks across {len(report)} documents.")
 
 
 @app.command()
