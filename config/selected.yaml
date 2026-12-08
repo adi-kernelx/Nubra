@@ -1,0 +1,13 @@
+analyze:
+  - groq-gpt-oss-20b
+  - groq-qwen-27b
+  - gemini-flash-lite
+draft:
+  - gemini-flash-lite
+  - groq-gpt-oss-120b
+  - groq-qwen-27b
+  - gemini-flash
+verify:
+  - groq-gpt-oss-20b
+  - gemini-flash-lite
+  - groq-qwen-27b

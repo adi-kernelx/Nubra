@@ -11,7 +11,7 @@ retrieval:
   rerank_model: "Xenova/ms-marco-MiniLM-L-6-v2"
 
 reliability:
-  attempts_per_model: 2
+  attempts_per_model: 3
   backoff_base_s: 0.5
   backoff_cap_s: 8
   breaker_failure_threshold: 5
@@ -21,12 +21,28 @@ reliability:
 
 steps:
   analyze:
-    max_tokens: 400
+    max_tokens: 1000
   draft:
-    max_tokens: 2000
+    max_tokens: 1800
+  oqcheck:
+    max_tokens: 1200
+    enabled: true
   verify:
-    max_tokens: 600
+    max_tokens: 1200
     enabled: true
 
-context_max_chunks: 14
+context_max_chunks: 10
 max_in_flight: 64
+
+eval:
+  judge_chain:
+    - gemini-flash
+    - groq-gpt-oss-120b
+    - gemini-flash-lite
+  concurrency: 2
+  max_tokens: 2000
+  weights:
+    key_points: 0.4
+    citations: 0.2
+    category: 0.2
+    hallucination: 0.2

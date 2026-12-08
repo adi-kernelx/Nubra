@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+import logging
+import os
+from pathlib import Path
+import time
+from typing import Callable
+
+from dotenv import load_dotenv
+import yaml
+
+from planner.api.schemas import PipelineConfig
+from planner.budget.ledger import Ledger
+from planner.config import ModelConfig, Settings, load_models
+from planner.corpus import DocMeta, load_corpus
+from planner.llm.breaker import CircuitBreaker
+from planner.llm.gateway import LLMGateway, ReliabilityConfig
+from planner.llm.ratelimit import SlidingWindowLimiter
+from planner.llm.registry import ClientPool, build_adapters
+from planner.retrieval.retriever import Retriever
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class AppState:
+    settings: Settings
+    models: dict[str, ModelConfig]
+    selected: dict[str, list[str]]
+    pipeline_cfg: PipelineConfig
+    corpus: dict[str, DocMeta]
+    prompts: dict[str, str]
+    ledger: Ledger
+    gateway: LLMGateway
+    retriever: Retriever
+    semaphore: asyncio.Semaphore
+    pool: ClientPool
+    ready: bool
+    clock: Callable[[], float] = time.monotonic
+
+
+def _load_prompts(prompts_dir: Path) -> dict[str, str]:
+    prompts = {
+        name: (prompts_dir / f"{name}.md").read_text(encoding="utf-8")
+        for name in ("analyze", "draft", "verify", "repair")
+    }
+    for opt in ("oqcheck", "judge"):
+        path = prompts_dir / f"{opt}.md"
+        if path.exists():
+            prompts[opt] = path.read_text(encoding="utf-8")
+    return prompts
+
+
+def build_app_state(
+    settings: Settings | None = None,
+    pipeline_path: Path = Path("config/pipeline.yaml"),
+    selected_path: Path = Path("config/selected.yaml"),
+    corpus_path: Path = Path("config/corpus.yaml"),
+    prompts_dir: Path = Path("prompts"),
+    warm_retriever: bool = True,
+) -> AppState:
+    load_dotenv()
+    cfg_settings = settings or Settings()
+    raw_pipeline = yaml.safe_load(pipeline_path.read_text(encoding="utf-8"))
+    pipeline_cfg = PipelineConfig.model_validate(raw_pipeline)
+    rel_cfg = ReliabilityConfig.model_validate(raw_pipeline.get("reliability", {}))
+    raw_selected: dict[str, list[str]] = yaml.safe_load(selected_path.read_text(encoding="utf-8")) or {}
+
+    models_file = load_models(cfg_settings.MODELS_CONFIG)
+    available: dict[str, ModelConfig] = {}
+    for m in models_file.models:
+        if os.environ.get(m.api_key_env):
+            available[m.id] = m
+        else:
+            logger.warning("Dropping model %s: missing environment variable %s", m.id, m.api_key_env)
+
+    selected = {
+        step: [mid for mid in chain if mid in available]
+        for step, chain in raw_selected.items()
+    }
+    required_steps = ["analyze", "draft"] + (["verify"] if pipeline_cfg.steps.verify.enabled else [])
+    ready = all(len(selected.get(s, [])) > 0 for s in required_steps)
+
+    pool = ClientPool()
+    avail_list = list(available.values())
+    adapters = build_adapters(avail_list, pool)
+    limiters = {
+        m.id: SlidingWindowLimiter(
+            rpm=m.limits.requests_per_minute,
+            tpm=m.limits.tokens_per_minute,
+            safety=rel_cfg.limit_safety,
+            requests_per_day=m.limits.requests_per_day,
+            tokens_per_day=m.limits.tokens_per_day,
+            model_id=m.id,
+        )
+        for m in avail_list
+    }
+    breakers = {
+        m.id: CircuitBreaker(
+            failure_threshold=rel_cfg.breaker_failure_threshold,
+            window_s=rel_cfg.breaker_window_s,
+            cooldown_s=rel_cfg.breaker_cooldown_s,
+        )
+        for m in avail_list
+    }
+    ledger = Ledger(cfg_settings.TOTAL_BUDGET_USD)
+    gateway = LLMGateway(available, adapters, limiters, breakers, ledger, rel_cfg)
+
+    retriever = Retriever()
+    if warm_retriever:
+        retriever._ensure_dense()
+        retriever._ensure_reranker()
+
+    return AppState(
+        settings=cfg_settings,
+        models=available,
+        selected=selected,
+        pipeline_cfg=pipeline_cfg,
+        corpus=load_corpus(corpus_path),
+        prompts=_load_prompts(prompts_dir),
+        ledger=ledger,
+        gateway=gateway,
+        retriever=retriever,
+        semaphore=asyncio.Semaphore(pipeline_cfg.max_in_flight),
+        pool=pool,
+        ready=ready,
+    )
