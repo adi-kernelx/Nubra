@@ -58,6 +58,8 @@ class OpenAIChatAdapter:
         }
         if json_mode and self.cfg.supports_json_mode:
             body["response_format"] = {"type": "json_object"}
+        if self.cfg.reasoning_effort is not None:
+            body["reasoning_effort"] = self.cfg.reasoning_effort
 
         t0 = time.perf_counter()
         try:

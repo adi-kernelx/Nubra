@@ -36,6 +36,7 @@ class ModelConfig(BaseModel):
     price_per_million_tokens: Price
     limits: Limits
     supports_json_mode: bool = False
+    reasoning_effort: str | None = None
     timeout_s: float = 60.0
 
 

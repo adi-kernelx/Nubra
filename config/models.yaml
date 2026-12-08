@@ -1,35 +1,36 @@
 models:
   # list price used for optimisation; free tier used in development
-  - id: groq-llama-8b
+  - id: groq-gpt-oss-20b
     api: openai
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
-    model: llama-3.1-8b-instant
+    model: openai/gpt-oss-20b
     price_per_million_tokens:
-      input: 0.05
-      output: 0.08
+      input: 0.17
+      output: 0.36
     limits:
       requests_per_minute: 30
-      tokens_per_minute: 6000
-      requests_per_day: 14400
-      tokens_per_day: 500000
+      tokens_per_minute: 8000
+      requests_per_day: 1000
+      tokens_per_day: 200000
     supports_json_mode: true
+    reasoning_effort: low
     timeout_s: 60
 
   # list price used for optimisation; free tier used in development
-  - id: groq-llama-70b
+  - id: groq-qwen-27b
     api: openai
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
-    model: llama-3.3-70b-versatile
+    model: qwen/qwen3.8-27b
     price_per_million_tokens:
-      input: 0.59
-      output: 0.79
+      input: 0.80
+      output: 4.00
     limits:
       requests_per_minute: 30
-      tokens_per_minute: 12000
+      tokens_per_minute: 8000
       requests_per_day: 1000
-      tokens_per_day: 100000
+      tokens_per_day: 200000
     supports_json_mode: true
     timeout_s: 60
 
@@ -48,6 +49,7 @@ models:
       requests_per_day: 1000
       tokens_per_day: 200000
     supports_json_mode: true
+    reasoning_effort: low
     timeout_s: 60
 
   # list price used for optimisation; free tier used in development
@@ -55,15 +57,16 @@ models:
     api: openai
     base_url: https://generativelanguage.googleapis.com/v1beta/openai/
     api_key_env: GEMINI_API_KEY
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash
     price_per_million_tokens:
-      input: 0.30
-      output: 2.50
+      input: 1.50
+      output: 9.00
     limits:
       requests_per_minute: 10
       tokens_per_minute: 250000
       requests_per_day: 250
     supports_json_mode: true
+    reasoning_effort: low
     timeout_s: 60
 
   # list price used for optimisation; free tier used in development
@@ -71,10 +74,10 @@ models:
     api: openai
     base_url: https://generativelanguage.googleapis.com/v1beta/openai/
     api_key_env: GEMINI_API_KEY
-    model: gemini-2.5-flash-lite
+    model: gemini-3.5-flash-lite
     price_per_million_tokens:
-      input: 0.10
-      output: 0.40
+      input: 0.30
+      output: 2.50
     limits:
       requests_per_minute: 15
       tokens_per_minute: 250000

@@ -11,7 +11,7 @@ def test_real_models_yaml_loads() -> None:
     models_file = load_models(Path("config/models.yaml"))
     assert len(models_file.models) == 6
     ids = [m.id for m in models_file.models]
-    assert "groq-llama-8b" in ids
+    assert "groq-gpt-oss-20b" in ids
     assert "openrouter-free" in ids
 
 
