@@ -144,6 +144,8 @@ class EvalCfg(BaseModel):
     judge_chain: list[str]
     concurrency: int = 2
     max_tokens: int = 2000
+    request_timeout_s: float = 240.0
+    judge_timeout_s: float = 300.0
     weights: EvalWeightsCfg = Field(default_factory=EvalWeightsCfg)
 
 

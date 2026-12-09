@@ -105,3 +105,38 @@ def test_gold_set_anchor_quotes_exist_on_expected_pages() -> None:
             for text in by_dp.get((exp["doc"], exp["page"]), [])
         )
         assert matched, f"{item['id']} anchor_quote not found on {item['expected']}"
+
+
+def test_activity_slots_every_query_contributes_top_chunk_when_space(tmp_path: Path) -> None:
+    chunks = [
+        Chunk(
+            chunk_id=f"05-p00{i+1}-001",
+            doc_id="05",
+            document="05_test.pdf",
+            page=i + 1,
+            section_path=f"{i+1}",
+            text=f"uniquekeyword{i} compliance requirement details for section {i}",
+            source="text",
+            status="in_force",
+        )
+        for i in range(10)
+    ]
+    chunks_path = tmp_path / "chunks.jsonl"
+    chunks_path.write_text("\n".join(c.model_dump_json() for c in chunks) + "\n", encoding="utf-8")
+
+    retriever = Retriever(chunks_path=chunks_path)
+    # 1 scenario query + 6 analyze queries; with final_k=10 and activity_slots=6,
+    # top (10-6)=4 come from main ranking and remaining 6 slots give all 6 analyze queries their top unseen chunk.
+    queries = ["section compliance", "uniquekeyword4", "uniquekeyword5", "uniquekeyword6", "uniquekeyword7", "uniquekeyword8", "uniquekeyword9"]
+    results = retriever.search(
+        queries,
+        as_of=date(2026, 12, 9),
+        final_k=10,
+        use_dense=False,
+        use_rerank=False,
+        expand_amendments=False,
+        activity_slots=6,
+    )
+    returned_ids = {r.chunk.chunk_id for r in results}
+    for i in range(4, 10):
+        assert f"05-p00{i+1}-001" in returned_ids

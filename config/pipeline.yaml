@@ -6,6 +6,7 @@ retrieval:
   rerank_candidates: 24
   rerank_max_concurrency: 2
   final_k: 12
+  activity_slots: 4
   amendment_expansion_k: 2
   embed_model: "BAAI/bge-small-en-v1.5"
   rerank_model: "Xenova/ms-marco-MiniLM-L-6-v2"
@@ -31,16 +32,16 @@ steps:
     max_tokens: 1200
     enabled: true
 
-context_max_chunks: 10
+context_max_chunks: 12
 max_in_flight: 64
 
 eval:
   judge_chain:
-    - gemini-flash
     - groq-gpt-oss-120b
-    - gemini-flash-lite
   concurrency: 2
   max_tokens: 2000
+  request_timeout_s: 240
+  judge_timeout_s: 300
   weights:
     key_points: 0.4
     citations: 0.2

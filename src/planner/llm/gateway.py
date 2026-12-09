@@ -113,6 +113,7 @@ class LLMGateway:
                 try:
                     permit = await self.limiters[model_id].acquire(est_in + max_tokens, deadline, model_id)
                 except (RequestTooLargeError, RateLimitedError) as exc:
+                    logger.info("Skipping %s for step %s: %s", model_id, step, type(exc).__name__)
                     await budget.release(res)
                     last_error = exc
                     budget.attempts.append(AttemptLog(step, model_id, type(exc).__name__, 0.0))

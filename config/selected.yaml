@@ -3,10 +3,11 @@ analyze:
   - groq-qwen-27b
   - gemini-flash-lite
 draft:
-  - gemini-flash-lite
+  - gemini-flash
   - groq-gpt-oss-120b
   - groq-qwen-27b
-  - gemini-flash
+  - gemini-flash-lite
+  - openrouter-free
 verify:
   - groq-gpt-oss-20b
   - gemini-flash-lite

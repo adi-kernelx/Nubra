@@ -24,6 +24,7 @@ class RetrievalSettings(BaseModel):
     rerank_candidates: int = 24
     rerank_max_concurrency: int = 2
     final_k: int = 12
+    activity_slots: int = 4
     amendment_expansion_k: int = 2
     embed_model: str = "BAAI/bge-small-en-v1.5"
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
@@ -118,6 +119,7 @@ class Retriever:
         use_bm25: bool = True,
         use_rerank: bool = True,
         expand_amendments: bool = True,
+        activity_slots: int | None = None,
     ) -> list[ScoredChunk]:
         if not queries:
             return []
@@ -127,26 +129,72 @@ class Retriever:
         reranker = self._ensure_reranker() if use_rerank else None
         allowed = np.array([c.doc_id in active_docs(as_of, self._corpus) for c in self._chunks], dtype=bool)
         k = final_k or self._cfg.final_k
-        ranked, reasons = [], {}
+        slots = self._cfg.activity_slots if activity_slots is None else activity_slots
+
+        ranked: list[list[tuple[int, float]]] = []
+        per_query_fused: list[list[tuple[int, float]]] = []
+        reasons: dict[int, set[str]] = {}
         for q in queries:
+            q_lists: list[list[tuple[int, float]]] = []
             for flag, engine, label in ((use_bm25, self._bm25, "bm25"), (dense is not None, dense, "dense")):
                 if flag and engine is not None:
                     hits = engine.search(q, allowed, self._cfg.per_query_k)
                     ranked.append(hits)
+                    q_lists.append(hits)
                     for idx, _ in hits:
                         reasons.setdefault(idx, set()).add(label)
+            per_query_fused.append(rrf_fuse(q_lists, self._cfg.rrf_k))
+
         fused = rrf_fuse(ranked, self._cfg.rrf_k)
         if not fused:
             return []
-        if reranker is not None:
+
+        rerank_k = max(0, k - slots) if (len(queries) > 1 and slots > 0) else k
+        if rerank_k == 0:
+            out: list[ScoredChunk] = []
+        elif reranker is not None:
             assert self._rerank_sem is not None
             cand = fused[: self._cfg.rerank_candidates]
             with self._rerank_sem:
                 scores = reranker.rerank(queries[0], [self._chunks[i] for i, _ in cand])
-            top = sorted(zip((i for i, _ in cand), scores), key=lambda x: -x[1])[:k]
+            top = sorted(zip((i for i, _ in cand), scores), key=lambda x: -x[1])[:rerank_k]
             out = [ScoredChunk(self._chunks[i], s, sorted(reasons[i] | {"rerank"})) for i, s in top]
         else:
-            out = [ScoredChunk(self._chunks[i], s, sorted(reasons[i])) for i, s in fused[:k]]
+            out = [ScoredChunk(self._chunks[i], s, sorted(reasons[i])) for i, s in fused[:rerank_k]]
+
+        seen_idx = {r.chunk.chunk_id for r in out}
+        if len(queries) > 1 and len(out) < k:
+            # First give each analyze query in order its best unseen fused chunk; wrap if space remains.
+            cursors = [0] * (len(queries) - 1)
+            extra_lists = per_query_fused[1:]
+            while len(out) < k:
+                progressed = False
+                for q_i, q_fused in enumerate(extra_lists):
+                    if len(out) >= k:
+                        break
+                    pos = cursors[q_i]
+                    while pos < len(q_fused) and self._chunks[q_fused[pos][0]].chunk_id in seen_idx:
+                        pos += 1
+                    cursors[q_i] = pos
+                    if pos < len(q_fused):
+                        idx, sc = q_fused[pos]
+                        cursors[q_i] = pos + 1
+                        ch = self._chunks[idx]
+                        seen_idx.add(ch.chunk_id)
+                        out.append(ScoredChunk(ch, sc, sorted(reasons[idx] | {f"activity_q{q_i + 1}"})))
+                        progressed = True
+                if not progressed:
+                    break
+
+        if len(out) < k:
+            for idx, sc in fused:
+                if len(out) >= k:
+                    break
+                ch = self._chunks[idx]
+                if ch.chunk_id not in seen_idx:
+                    seen_idx.add(ch.chunk_id)
+                    out.append(ScoredChunk(ch, sc, sorted(reasons[idx])))
+
         if expand_amendments:
             self._expand(out, queries[0], as_of, use_bm25, dense)
         return out

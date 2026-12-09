@@ -276,3 +276,22 @@ async def test_gateway_seeded_rng_deterministic_backoff() -> None:
     s1 = await run_once(12345)
     s2 = await run_once(12345)
     assert s1 == s2 and len(s1) == 1 and 0.0 <= s1[0] <= 0.5
+
+
+@pytest.mark.asyncio
+async def test_gateway_request_too_large_falls_back_and_logs(caplog: pytest.LogCaptureFixture) -> None:
+    models = {"A": _model("A"), "B": _model("B")}
+    a = FakeAdapter("A", [Completion(text="ok-A", input_tokens=1, output_tokens=1, model_id="A", latency_ms=1.0)])
+    b = FakeAdapter("B", [Completion(text="ok-B", input_tokens=10, output_tokens=5, model_id="B", latency_ms=1.0)])
+    gw, ledger, _, limiters = _build_gw({"A": a, "B": b}, models, [], [0.0])
+    limiters["A"] = SlidingWindowLimiter(10, 100, safety=0.9, model_id="A")
+    limiters["B"] = SlidingWindowLimiter(10, 10000, safety=0.9, model_id="B")
+
+    caplog.set_level("INFO", logger="planner.llm.gateway")
+    rb = RequestBudget(Decimal("1"), ledger)
+    comp = await gw.complete("draft", ["A", "B"], [Message(role="user", content="hi" * 200)], 50, False, 100.0, rb)
+
+    assert comp.model_id == "B"
+    assert a.calls == 0
+    assert any(att.model_id == "A" and att.outcome == "RequestTooLargeError" for att in rb.attempts)
+    assert any("RequestTooLargeError" in rec.message and "A" in rec.message for rec in caplog.records)
