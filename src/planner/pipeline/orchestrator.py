@@ -202,14 +202,18 @@ async def plan_with_details(
     max_cost_usd: float | None = None,
     step_cache: StepCache | None = None,
     timeout_s: float | None = None,
+    budget: RequestBudget | None = None,
+    req_id: str | None = None,
+    deadline: float | None = None,
 ) -> tuple[PlanResponse, dict[str, Any]]:
-    req_id = uuid.uuid4().hex[:12]
+    req_id = req_id or uuid.uuid4().hex[:12]
     scenario = scenario.replace("<scenario>", "").replace("</scenario>", "")
     t_start = state.clock()
     effective_timeout = timeout_s if timeout_s is not None else state.settings.REQUEST_TIMEOUT_S
-    deadline = t_start + effective_timeout
-    cap = Decimal(str(max_cost_usd)) if max_cost_usd is not None else state.settings.DEFAULT_MAX_COST_USD
-    budget = RequestBudget(cap_usd=cap, ledger=state.ledger)
+    deadline = deadline if deadline is not None else (t_start + effective_timeout)
+    if budget is None:
+        cap = Decimal(str(max_cost_usd)) if max_cost_usd is not None else state.settings.DEFAULT_MAX_COST_USD
+        budget = RequestBudget(cap_usd=cap, ledger=state.ledger)
     timings_ms: dict[str, float] = {}
     models_used: list[StepModelOut] = []
     step_tokens: dict[str, tuple[int, int]] = {}
@@ -239,6 +243,7 @@ async def plan_with_details(
         final_k=state.pipeline_cfg.context_max_chunks,
     )
     selected_chunks = [sc.chunk for sc in scored]
+    rerank_shed = any("rerank_shed" in sc.reasons for sc in scored)
     timings_ms["retrieve"] = round((state.clock() - t0) * 1000.0, 2)
 
     context_str, id_map = _build_context(selected_chunks, state)
@@ -360,6 +365,7 @@ async def plan_with_details(
             {
                 "event": "plan_request",
                 "request_id": req_id,
+                "rerank_shed": rerank_shed,
                 "timings_ms": timings_ms,
                 "grounding": grounding_dict,
                 "attempts": [asdict(a) for a in budget.attempts],
@@ -387,6 +393,18 @@ async def plan(
     max_cost_usd: float | None = None,
     step_cache: StepCache | None = None,
     timeout_s: float | None = None,
+    budget: RequestBudget | None = None,
+    req_id: str | None = None,
+    deadline: float | None = None,
 ) -> PlanResponse:
-    resp, _ = await plan_with_details(state, scenario, max_cost_usd, step_cache=step_cache, timeout_s=timeout_s)
+    resp, _ = await plan_with_details(
+        state,
+        scenario,
+        max_cost_usd,
+        step_cache=step_cache,
+        timeout_s=timeout_s,
+        budget=budget,
+        req_id=req_id,
+        deadline=deadline,
+    )
     return resp

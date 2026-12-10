@@ -72,7 +72,9 @@ class Settings(BaseSettings):
 
     MODELS_CONFIG: str = "config/models.yaml"
     SELECTED_CONFIG: str = "config/selected.yaml"
+    PIPELINE_CONFIG: str = "config/pipeline.yaml"
     TOTAL_BUDGET_USD: Decimal = Decimal("5")
     DEFAULT_MAX_COST_USD: Decimal = Decimal("0.05")
     AS_OF_DATE: date = Field(default_factory=date.today)
     REQUEST_TIMEOUT_S: float = 90.0
+    MAX_IN_FLIGHT: int | None = None

@@ -29,6 +29,10 @@ class Permit:
         self._reconciled = True
         delta = actual_tokens - self._entry.tokens
         self._entry.tokens = actual_tokens
+        now = self._limiter._clock()
+        if now > self._entry.ts:
+            self._entry.ts = now
+            self._limiter._entries = deque(sorted(self._limiter._entries, key=lambda e: e.ts))
         self._limiter._adjust_daily_tokens(delta)
 
 
@@ -61,6 +65,19 @@ class SlidingWindowLimiter:
         self._day: date = self._utc_now().date()
         self._daily_reqs = 0
         self._daily_tokens = 0
+
+    async def window_counts(self) -> dict[str, int]:
+        """Return active 60s window request and token counts alongside safety-adjusted caps."""
+        async with self._lock:
+            now = self._clock()
+            while self._entries and (now - self._entries[0].ts) >= 60.0:
+                self._entries.popleft()
+            return {
+                "requests": len(self._entries),
+                "tokens": sum(e.tokens for e in self._entries),
+                "rpm_cap": self.rpm_cap,
+                "tpm_cap": self.tpm_cap,
+            }
 
     def _maybe_reset_daily(self) -> None:
         today = self._utc_now().date()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+import logging
 from pathlib import Path
 import threading
 
@@ -15,6 +16,8 @@ from planner.retrieval.bm25 import BM25Index
 from planner.retrieval.dense import DenseIndex
 from planner.retrieval.rerank import Reranker
 
+logger = logging.getLogger(__name__)
+
 
 class RetrievalSettings(BaseModel):
     bm25_k1: float = 1.5
@@ -23,6 +26,8 @@ class RetrievalSettings(BaseModel):
     rrf_k: int = 60
     rerank_candidates: int = 24
     rerank_max_concurrency: int = 2
+    rerank_max_wait_ms: int = 3000
+    onnx_threads: int = 2
     final_k: int = 12
     activity_slots: int = 4
     amendment_expansion_k: int = 2
@@ -62,6 +67,13 @@ class Retriever:
         self._dense: DenseIndex | None = None
         self._reranker: Reranker | None = None
         self._rerank_sem: threading.BoundedSemaphore | None = None
+        self._shed_lock = threading.Lock()
+        self._rerank_shed_count = 0
+
+    @property
+    def rerank_shed_count(self) -> int:
+        with self._shed_lock:
+            return self._rerank_shed_count
 
     def _ensure_base(self) -> None:
         if self._chunks is not None:
@@ -80,7 +92,13 @@ class Retriever:
         with self._lock:
             if self._dense is None:
                 assert self._chunks and self._cfg
-                self._dense = DenseIndex(self._chunks, self._cfg.embed_model, self.chunks_path, self.index_dir)
+                self._dense = DenseIndex(
+                    self._chunks,
+                    self._cfg.embed_model,
+                    self.chunks_path,
+                    self.index_dir,
+                    threads=self._cfg.onnx_threads,
+                )
             return self._dense
 
     def _ensure_reranker(self) -> Reranker:
@@ -88,7 +106,7 @@ class Retriever:
         with self._lock:
             if self._reranker is None:
                 assert self._cfg
-                self._reranker = Reranker(self._cfg.rerank_model)
+                self._reranker = Reranker(self._cfg.rerank_model, threads=self._cfg.onnx_threads)
             return self._reranker
 
     def _expand(self, out: list[ScoredChunk], q0: str, as_of: date, use_bm25: bool, dense: DenseIndex | None) -> None:
@@ -134,15 +152,21 @@ class Retriever:
         ranked: list[list[tuple[int, float]]] = []
         per_query_fused: list[list[tuple[int, float]]] = []
         reasons: dict[int, set[str]] = {}
-        for q in queries:
+        dense_all = dense.search_batch(queries, allowed, self._cfg.per_query_k) if dense is not None else None
+        for q_idx, q in enumerate(queries):
             q_lists: list[list[tuple[int, float]]] = []
-            for flag, engine, label in ((use_bm25, self._bm25, "bm25"), (dense is not None, dense, "dense")):
-                if flag and engine is not None:
-                    hits = engine.search(q, allowed, self._cfg.per_query_k)
-                    ranked.append(hits)
-                    q_lists.append(hits)
-                    for idx, _ in hits:
-                        reasons.setdefault(idx, set()).add(label)
+            if use_bm25:
+                bm_hits = self._bm25.search(q, allowed, self._cfg.per_query_k)
+                ranked.append(bm_hits)
+                q_lists.append(bm_hits)
+                for idx, _ in bm_hits:
+                    reasons.setdefault(idx, set()).add("bm25")
+            if dense_all is not None:
+                dn_hits = dense_all[q_idx]
+                ranked.append(dn_hits)
+                q_lists.append(dn_hits)
+                for idx, _ in dn_hits:
+                    reasons.setdefault(idx, set()).add("dense")
             per_query_fused.append(rrf_fuse(q_lists, self._cfg.rrf_k))
 
         fused = rrf_fuse(ranked, self._cfg.rrf_k)
@@ -155,10 +179,20 @@ class Retriever:
         elif reranker is not None:
             assert self._rerank_sem is not None
             cand = fused[: self._cfg.rerank_candidates]
-            with self._rerank_sem:
-                scores = reranker.rerank(queries[0], [self._chunks[i] for i, _ in cand])
-            top = sorted(zip((i for i, _ in cand), scores), key=lambda x: -x[1])[:rerank_k]
-            out = [ScoredChunk(self._chunks[i], s, sorted(reasons[i] | {"rerank"})) for i, s in top]
+            wait_s = max(0.0, self._cfg.rerank_max_wait_ms / 1000.0)
+            if self._rerank_sem.acquire(timeout=wait_s):
+                try:
+                    scores = reranker.rerank(queries[0], [self._chunks[i] for i, _ in cand])
+                finally:
+                    self._rerank_sem.release()
+                top = sorted(zip((i for i, _ in cand), scores), key=lambda x: -x[1])[:rerank_k]
+                out = [ScoredChunk(self._chunks[i], s, sorted(reasons[i] | {"rerank"})) for i, s in top]
+            else:
+                with self._shed_lock:
+                    self._rerank_shed_count += 1
+                    shed_total = self._rerank_shed_count
+                logger.warning("Rerank load-shedding (waited > %dms, total_shed=%d)", self._cfg.rerank_max_wait_ms, shed_total)
+                out = [ScoredChunk(self._chunks[i], s, sorted(reasons[i] | {"rerank_shed"})) for i, s in fused[:rerank_k]]
         else:
             out = [ScoredChunk(self._chunks[i], s, sorted(reasons[i])) for i, s in fused[:rerank_k]]
 

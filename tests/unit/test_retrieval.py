@@ -140,3 +140,116 @@ def test_activity_slots_every_query_contributes_top_chunk_when_space(tmp_path: P
     returned_ids = {r.chunk.chunk_id for r in results}
     for i in range(4, 10):
         assert f"05-p00{i+1}-001" in returned_ids
+
+
+def test_dense_batch_embeds_all_queries_in_one_call(tmp_path: Path) -> None:
+    import numpy as np
+
+    chunks = [
+        Chunk(
+            chunk_id=f"05-p00{i+1}-001",
+            doc_id="05",
+            document="05_test.pdf",
+            page=i + 1,
+            section_path=f"{i+1}",
+            text=f"topic{i} regulatory compliance obligation",
+            source="text",
+            status="in_force",
+        )
+        for i in range(3)
+    ]
+    chunks_path = tmp_path / "chunks.jsonl"
+    chunks_path.write_text("\n".join(c.model_dump_json() for c in chunks) + "\n", encoding="utf-8")
+
+    class StubEmbed:
+        def __init__(self) -> None:
+            self.calls: list[list[str]] = []
+
+        def embed(self, texts: list[str]):
+            self.calls.append(list(texts))
+            return [np.ones(4, dtype=np.float32) for _ in texts]
+
+    class StubDense:
+        def __init__(self) -> None:
+            self.model = StubEmbed()
+            self.embeddings = np.ones((len(chunks), 4), dtype=np.float32) / 2.0
+
+        def search_batch(self, queries, allowed_mask=None, top_k=30):
+            from planner.retrieval.dense import DenseIndex
+            return DenseIndex.search_batch(self, queries, allowed_mask, top_k)  # type: ignore[arg-type]
+
+    retriever = Retriever(chunks_path=chunks_path)
+    retriever._ensure_base()
+    stub_dense = StubDense()
+    retriever._dense = stub_dense  # type: ignore[assignment]
+    retriever.search(
+        ["q0", "q1", "q2", "q3"],
+        as_of=date(2026, 12, 9),
+        use_dense=True,
+        use_rerank=False,
+        expand_amendments=False,
+    )
+    assert len(stub_dense.model.calls) == 1
+    assert len(stub_dense.model.calls[0]) == 4
+
+
+def test_rerank_load_shedding_skips_slow_semaphore_and_counts(tmp_path: Path) -> None:
+    import time
+    import yaml
+
+    chunks = [
+        Chunk(
+            chunk_id=f"05-p00{i+1}-001",
+            doc_id="05",
+            document="05_test.pdf",
+            page=i + 1,
+            section_path=f"{i+1}",
+            text=f"algo api trading compliance section {i}",
+            source="text",
+            status="in_force",
+        )
+        for i in range(4)
+    ]
+    chunks_path = tmp_path / "chunks.jsonl"
+    chunks_path.write_text("\n".join(c.model_dump_json() for c in chunks) + "\n", encoding="utf-8")
+    pipeline_path = tmp_path / "pipeline.yaml"
+    pipeline_path.write_text(
+        yaml.safe_dump(
+            {
+                "retrieval": {
+                    "rerank_max_concurrency": 1,
+                    "rerank_max_wait_ms": 20,
+                    "activity_slots": 0,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    class DummyReranker:
+        def rerank(self, query, cands):
+            return [0.5 for _ in cands]
+
+    retriever = Retriever(chunks_path=chunks_path, pipeline_path=pipeline_path)
+    retriever._ensure_base()
+    retriever._reranker = DummyReranker()  # type: ignore[assignment]
+    assert retriever._rerank_sem is not None
+    # Hold the single semaphore slot so search sheds rerank after 20ms
+    retriever._rerank_sem.acquire()
+    try:
+        t0 = time.perf_counter()
+        results = retriever.search(
+            ["algo api trading"],
+            as_of=date(2026, 12, 9),
+            use_dense=False,
+            use_rerank=True,
+            expand_amendments=False,
+        )
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    finally:
+        retriever._rerank_sem.release()
+
+    assert results
+    assert all("rerank_shed" in r.reasons for r in results)
+    assert retriever.rerank_shed_count == 1
+    assert elapsed_ms < 500.0

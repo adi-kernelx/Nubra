@@ -126,6 +126,7 @@ def test_api_plan_200_exact_keys_and_cost() -> None:
     client = TestClient(create_app(st))
     resp = client.post("/v1/plan", json={"scenario": "A broker wants clients to run Python algos via API."})
     assert resp.status_code == 200
+    assert resp.headers["x-request-id"]
     body = resp.json()
     assert set(body.keys()) == {"plan", "not_allowed", "open_questions", "usage"}
     assert set(body["usage"].keys()) == {"cost_usd", "input_tokens", "output_tokens", "latency_ms", "models"}
@@ -133,6 +134,9 @@ def test_api_plan_200_exact_keys_and_cost() -> None:
     expected_cost = (
         cost_usd(cfg, 100, 40) + cost_usd(cfg, 300, 80) + cost_usd(cfg, 80, 20)
     )
+    assert Decimal(resp.headers["x-cost-usd"]) == expected_cost
+    assert resp.headers["x-input-tokens"] == "480"
+    assert resp.headers["x-output-tokens"] == "140"
     assert body["usage"]["cost_usd"] == round(float(expected_cost), 6)
     assert body["usage"]["input_tokens"] == 480
     assert body["usage"]["output_tokens"] == 140
@@ -140,7 +144,20 @@ def test_api_plan_200_exact_keys_and_cost() -> None:
 
     usage_resp = client.get("/v1/usage")
     assert usage_resp.status_code == 200
-    assert usage_resp.json()["input_tokens"] == 480
+    usage_json = usage_resp.json()
+    assert usage_json["input_tokens"] == 480
+    assert isinstance(usage_json["spent"], str)
+    assert isinstance(usage_json["reserved"], str)
+    assert isinstance(usage_json["total"], str)
+    assert usage_json["reserved"] == "0"
+
+    status_resp = client.get("/v1/status")
+    assert status_resp.status_code == 200
+    status_json = status_resp.json()
+    assert "fake-1" in status_json["models"]
+    assert status_json["models"]["fake-1"]["breaker"] == "CLOSED"
+    assert {"requests", "tokens", "rpm_cap", "tpm_cap"} <= set(status_json["models"]["fake-1"]["window"].keys())
+    assert status_json["rerank_shed"] == 0
 
 
 def test_api_errors_and_routes() -> None:
@@ -149,11 +166,15 @@ def test_api_errors_and_routes() -> None:
 
     r_bad = client.post("/v1/plan", json={"scenario": ""})
     assert r_bad.status_code == 400
+    assert set(r_bad.json().keys()) == {"error"}
     assert r_bad.json()["error"]["type"] == "invalid_request"
+    assert r_bad.headers["x-request-id"]
+    assert r_bad.headers["x-cost-usd"] == "0"
 
     r_budget = client.post("/v1/plan", json={"scenario": "Valid scenario string here", "max_cost_usd": 0.000001})
     assert r_budget.status_code == 402
     assert r_budget.json()["error"]["type"] == "budget_exceeded"
+    assert r_budget.headers["x-cost-usd"] == "0"
 
     r_404 = client.get("/v1/unknown-route")
     assert r_404.status_code == 404
@@ -178,3 +199,59 @@ def test_api_overloaded_returns_429() -> None:
     resp = client.post("/v1/plan", json={"scenario": "Valid scenario string here"})
     assert resp.status_code == 429
     assert resp.json()["error"]["type"] == "overloaded"
+    assert resp.headers["x-cost-usd"] == "0"
+    assert resp.headers["x-input-tokens"] == "0"
+    assert resp.headers["x-output-tokens"] == "0"
+
+
+def test_api_402_after_analyze_reports_committed_spend_in_headers() -> None:
+    st, cfg = _make_state()
+    client = TestClient(create_app(st))
+    # Analyze actual cost = 100*1/1e6 + 40*2/1e6 = 0.000180.
+    # Analyze worst reserve = (~700 + 400)*2/1e6 <= 0.002; draft worst reserve = (~500 + 2000)*2/1e6 > 0.004.
+    # Setting max_cost_usd=0.003 allows analyze to succeed and commit, then fails on draft with 402.
+    resp = client.post(
+        "/v1/plan",
+        json={"scenario": "A stockbroker wants retail algo Python API strategies.", "max_cost_usd": 0.003},
+    )
+    assert resp.status_code == 402
+    assert set(resp.json().keys()) == {"error"}
+    assert set(resp.json()["error"].keys()) == {"type", "message"}
+    assert resp.json()["error"]["type"] == "budget_exceeded"
+
+    expected_analyze_cost = cost_usd(cfg, 100, 40)
+    hdr_cost = Decimal(resp.headers["x-cost-usd"])
+    assert hdr_cost > 0
+    assert hdr_cost == expected_analyze_cost
+    assert resp.headers["x-input-tokens"] == "100"
+    assert resp.headers["x-output-tokens"] == "40"
+
+    usage = client.get("/v1/usage").json()
+    assert Decimal(usage["spent"]) == hdr_cost
+    assert usage["reserved"] == "0"
+    assert usage["input_tokens"] == 100
+    assert usage["output_tokens"] == 40
+
+
+def test_api_deadline_enforced_returns_504_within_deadline() -> None:
+    import time
+
+    class SlowAdapter(FakeStepAdapter):
+        async def complete(self, messages, max_tokens, json_mode, timeout_s):
+            await asyncio.sleep(2.0)
+            return await super().complete(messages, max_tokens, json_mode, timeout_s)
+
+    st, _ = _make_state()
+    st.settings = Settings(AS_OF_DATE=date(2026, 12, 9), REQUEST_TIMEOUT_S=0.15)
+    st.gateway.adapters["fake-1"] = SlowAdapter("fake-1")  # type: ignore[assignment]
+    client = TestClient(create_app(st))
+
+    t0 = time.perf_counter()
+    resp = client.post("/v1/plan", json={"scenario": "A stockbroker wants retail algo Python API strategies."})
+    elapsed = time.perf_counter() - t0
+
+    assert resp.status_code == 504
+    assert resp.json()["error"]["type"] == "timeout"
+    assert elapsed < 0.65
+    assert resp.headers["x-request-id"]
+    assert client.get("/v1/usage").json()["reserved"] == "0"

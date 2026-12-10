@@ -55,18 +55,21 @@ def _load_prompts(prompts_dir: Path) -> dict[str, str]:
 
 def build_app_state(
     settings: Settings | None = None,
-    pipeline_path: Path = Path("config/pipeline.yaml"),
-    selected_path: Path = Path("config/selected.yaml"),
+    pipeline_path: Path | None = None,
+    selected_path: Path | None = None,
     corpus_path: Path = Path("config/corpus.yaml"),
     prompts_dir: Path = Path("prompts"),
     warm_retriever: bool = True,
 ) -> AppState:
-    load_dotenv()
     cfg_settings = settings or Settings()
-    raw_pipeline = yaml.safe_load(pipeline_path.read_text(encoding="utf-8"))
+    eff_pipeline_path = pipeline_path or Path(cfg_settings.PIPELINE_CONFIG)
+    eff_selected_path = selected_path or Path(cfg_settings.SELECTED_CONFIG)
+    raw_pipeline = yaml.safe_load(eff_pipeline_path.read_text(encoding="utf-8"))
+    if cfg_settings.MAX_IN_FLIGHT is not None:
+        raw_pipeline["max_in_flight"] = cfg_settings.MAX_IN_FLIGHT
     pipeline_cfg = PipelineConfig.model_validate(raw_pipeline)
     rel_cfg = ReliabilityConfig.model_validate(raw_pipeline.get("reliability", {}))
-    raw_selected: dict[str, list[str]] = yaml.safe_load(selected_path.read_text(encoding="utf-8")) or {}
+    raw_selected: dict[str, list[str]] = yaml.safe_load(eff_selected_path.read_text(encoding="utf-8")) or {}
 
     models_file = load_models(cfg_settings.MODELS_CONFIG)
     available: dict[str, ModelConfig] = {}

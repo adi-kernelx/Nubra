@@ -108,3 +108,14 @@ async def test_limiter_rpm_1_grants_one_then_second_after_60s() -> None:
     assert clock() == 0.0
     await limiter.acquire(100, deadline=200.0)
     assert clock() >= 60.0
+
+
+@pytest.mark.asyncio
+async def test_reconcile_advances_entry_timestamp_to_completion() -> None:
+    clock = FakeClock()
+    limiter = SlidingWindowLimiter(rpm=1, tpm=10_000, safety=1.0, clock=clock, sleep=clock.sleep, model_id="m1")
+    p = await limiter.acquire(100, deadline=200.0)
+    clock.now = 0.5
+    p.reconcile(80)
+    await limiter.acquire(100, deadline=200.0)
+    assert clock() >= 60.5

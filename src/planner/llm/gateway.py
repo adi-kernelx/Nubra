@@ -110,49 +110,62 @@ class LLMGateway:
                     budget.attempts.append(AttemptLog(step, model_id, "budget_exceeded_request", 0.0))
                     break
 
+                probed = False
                 try:
-                    permit = await self.limiters[model_id].acquire(est_in + max_tokens, deadline, model_id)
-                except (RequestTooLargeError, RateLimitedError) as exc:
-                    logger.info("Skipping %s for step %s: %s", model_id, step, type(exc).__name__)
-                    await budget.release(res)
-                    last_error = exc
-                    budget.attempts.append(AttemptLog(step, model_id, type(exc).__name__, 0.0))
-                    break
+                    try:
+                        permit = await self.limiters[model_id].acquire(est_in + max_tokens, deadline, model_id)
+                    except (RequestTooLargeError, RateLimitedError) as exc:
+                        logger.info("Skipping %s for step %s: %s", model_id, step, type(exc).__name__)
+                        await budget.release(res)
+                        last_error = exc
+                        budget.attempts.append(AttemptLog(step, model_id, type(exc).__name__, 0.0))
+                        break
 
-                if not breaker.allow():
-                    await budget.release(res)
-                    budget.attempts.append(AttemptLog(step, model_id, "breaker_open", 0.0))
-                    break
+                    if not breaker.allow():
+                        await budget.release(res)
+                        budget.attempts.append(AttemptLog(step, model_id, "breaker_open", 0.0))
+                        break
+                    probed = True
 
-                t0 = self.clock()
-                try:
-                    comp = await self.adapters[model_id].complete(
-                        messages, max_tokens, json_mode, min(cfg.timeout_s, max(0.001, deadline - self.clock()))
-                    )
-                except ProviderTimeoutError as exc:
-                    last_error = exc
-                    await budget.commit(res, cost_usd(cfg, est_in, 0), est_in, 0)
-                    permit.reconcile(est_in)
-                    breaker.record_failure()
-                    budget.attempts.append(AttemptLog(step, model_id, "ProviderTimeoutError", (self.clock() - t0) * 1000.0))
-                except (RateLimitedError, ProviderServerError) as exc:
-                    last_error = exc
-                    await budget.release(res)
-                    breaker.record_failure()
-                    budget.attempts.append(AttemptLog(step, model_id, type(exc).__name__, (self.clock() - t0) * 1000.0))
-                except ProviderClientError as exc:
-                    last_error = exc
-                    await budget.release(res)
-                    breaker.release_probe()
-                    budget.attempts.append(AttemptLog(step, model_id, "ProviderClientError", (self.clock() - t0) * 1000.0))
-                    break
-                else:
-                    actual = cost_usd(cfg, comp.input_tokens, comp.output_tokens)
-                    await budget.commit(res, actual, comp.input_tokens, comp.output_tokens)
-                    permit.reconcile(comp.input_tokens + comp.output_tokens)
-                    breaker.record_success()
-                    budget.attempts.append(AttemptLog(step, model_id, "ok", (self.clock() - t0) * 1000.0))
-                    return comp
+                    t0 = self.clock()
+                    try:
+                        comp = await self.adapters[model_id].complete(
+                            messages, max_tokens, json_mode, min(cfg.timeout_s, max(0.001, deadline - self.clock()))
+                        )
+                    except ProviderTimeoutError as exc:
+                        probed = False
+                        last_error = exc
+                        await budget.commit(res, cost_usd(cfg, est_in, 0), est_in, 0)
+                        permit.reconcile(est_in)
+                        breaker.record_failure()
+                        budget.attempts.append(AttemptLog(step, model_id, "ProviderTimeoutError", (self.clock() - t0) * 1000.0))
+                    except (RateLimitedError, ProviderServerError) as exc:
+                        probed = False
+                        last_error = exc
+                        await budget.release(res)
+                        breaker.record_failure()
+                        budget.attempts.append(AttemptLog(step, model_id, type(exc).__name__, (self.clock() - t0) * 1000.0))
+                    except ProviderClientError as exc:
+                        probed = False
+                        last_error = exc
+                        await budget.release(res)
+                        breaker.release_probe()
+                        budget.attempts.append(AttemptLog(step, model_id, "ProviderClientError", (self.clock() - t0) * 1000.0))
+                        break
+                    else:
+                        probed = False
+                        actual = cost_usd(cfg, comp.input_tokens, comp.output_tokens)
+                        await budget.commit(res, actual, comp.input_tokens, comp.output_tokens)
+                        permit.reconcile(comp.input_tokens + comp.output_tokens)
+                        breaker.record_success()
+                        budget.attempts.append(AttemptLog(step, model_id, "ok", (self.clock() - t0) * 1000.0))
+                        return comp
+                except asyncio.CancelledError:
+                    if not res.settled:
+                        await asyncio.shield(budget.release(res))
+                    if probed:
+                        breaker.release_probe()
+                    raise
 
                 if attempt + 1 >= self.retry_cfg.attempts_per_model:
                     break

@@ -6,8 +6,8 @@ from planner.ingest.models import Chunk
 
 
 class Reranker:
-    def __init__(self, model_name: str = "Xenova/ms-marco-MiniLM-L-6-v2") -> None:
-        self.model = TextCrossEncoder(model_name=model_name)
+    def __init__(self, model_name: str = "Xenova/ms-marco-MiniLM-L-6-v2", threads: int | None = None) -> None:
+        self.model = TextCrossEncoder(model_name=model_name, threads=threads)
 
     def rerank(self, query: str, chunks: list[Chunk]) -> list[float]:
         if not chunks:

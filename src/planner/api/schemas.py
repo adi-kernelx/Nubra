@@ -63,9 +63,9 @@ class ErrorResponse(BaseModel):
 
 
 class UsageTotalsResponse(BaseModel):
-    spent: float
-    reserved: float
-    total: float
+    spent: str
+    reserved: str
+    total: str
     input_tokens: int
     output_tokens: int
 

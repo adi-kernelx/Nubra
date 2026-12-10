@@ -24,8 +24,9 @@ class DenseIndex:
         model_name: str = "BAAI/bge-small-en-v1.5",
         chunks_path: Path = Path("data/processed/chunks.jsonl"),
         index_dir: Path = Path("data/index"),
+        threads: int | None = None,
     ) -> None:
-        self.model = TextEmbedding(model_name=model_name)
+        self.model = TextEmbedding(model_name=model_name, threads=threads)
         self.index_dir = index_dir
         self.emb_path = index_dir / "embeddings.npy"
         self.hash_path = index_dir / "chunks.sha256"
@@ -57,26 +58,34 @@ class DenseIndex:
         self.build_time_s = time.perf_counter() - t0
         return vecs
 
+    def search_batch(
+        self,
+        queries: list[str],
+        allowed_mask: np.ndarray | None = None,
+        top_k: int = 30,
+    ) -> list[list[tuple[int, float]]]:
+        if len(self.embeddings) == 0 or not queries:
+            return [[] for _ in queries]
+        valid = np.flatnonzero(allowed_mask) if allowed_mask is not None else np.arange(len(self.embeddings))
+        if len(valid) == 0:
+            return [[] for _ in queries]
+
+        q_vecs = np.asarray(list(self.model.embed([f"query: {q}" for q in queries])), dtype=np.float32)
+        q_norms = np.linalg.norm(q_vecs, axis=1, keepdims=True)
+        q_vecs = q_vecs / np.where(q_norms > 0.0, q_norms, 1.0)
+        scores_mat = self.embeddings[valid] @ q_vecs.T
+
+        out: list[list[tuple[int, float]]] = []
+        for col in range(len(queries)):
+            col_scores = scores_mat[:, col]
+            top_local = np.argsort(-col_scores, kind="mergesort")[:top_k]
+            out.append([(int(valid[j]), float(col_scores[j])) for j in top_local])
+        return out
+
     def search(
         self,
         query: str,
         allowed_mask: np.ndarray | None = None,
         top_k: int = 30,
     ) -> list[tuple[int, float]]:
-        if len(self.embeddings) == 0:
-            return []
-        q_vec = np.asarray(next(iter(self.model.embed([f"query: {query}"]))), dtype=np.float32)
-        q_norm = float(np.linalg.norm(q_vec))
-        if q_norm > 0.0:
-            q_vec = q_vec / q_norm
-        scores = self.embeddings @ q_vec
-
-        if allowed_mask is not None:
-            valid = np.flatnonzero(allowed_mask)
-        else:
-            valid = np.arange(len(scores))
-        if len(valid) == 0:
-            return []
-
-        top_local = np.argsort(-scores[valid], kind="mergesort")[:top_k]
-        return [(int(valid[j]), float(scores[valid[j]])) for j in top_local]
+        return self.search_batch([query], allowed_mask, top_k)[0]

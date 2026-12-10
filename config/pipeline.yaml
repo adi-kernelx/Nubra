@@ -5,6 +5,8 @@ retrieval:
   rrf_k: 60
   rerank_candidates: 24
   rerank_max_concurrency: 2
+  rerank_max_wait_ms: 3000
+  onnx_threads: 2
   final_k: 12
   activity_slots: 4
   amendment_expansion_k: 2
