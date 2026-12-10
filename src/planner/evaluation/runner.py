@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 import csv
+from dataclasses import replace
 from decimal import Decimal
 import hashlib
 import json
@@ -12,7 +13,7 @@ from typing import Any
 
 from planner.api.schemas import PlanResponse
 from planner.api.state import AppState, build_app_state
-from planner.budget.ledger import Ledger, RequestBudget
+from planner.budget.ledger import BudgetExceededError, Ledger, RequestBudget
 from planner.corpus import active_docs, amenders_of
 from planner.evaluation.judge import JudgeOutput, judge_scenario
 from planner.evaluation.metrics import (
@@ -27,6 +28,7 @@ from planner.evaluation.metrics import (
     quality_score,
 )
 from planner.ingest.models import Chunk
+from planner.llm.types import AllModelsFailedError
 from planner.pipeline.orchestrator import plan, plan_with_details
 from planner.pipeline.stepcache import StepCache
 
@@ -139,22 +141,42 @@ async def _eval_one(
                 step_tokens = {}
             cached = True
         else:
-            if plan is _DEFAULT_PLAN_FN:
-                answer, details = await plan_with_details(
-                    state,
-                    sc["scenario"],
-                    float(state.settings.DEFAULT_MAX_COST_USD),
-                    step_cache=step_cache,
-                    timeout_s=request_timeout_s,
-                )
-                grounding_report = details["grounding"]
-                pipe_attempts = details["attempts"]
-                step_tokens = details.get("step_tokens", {})
-            else:
-                answer = await plan(state, sc["scenario"], float(state.settings.DEFAULT_MAX_COST_USD))
-                grounding_report = {}
-                pipe_attempts = []
-                step_tokens = {}
+            try:
+                if plan is _DEFAULT_PLAN_FN:
+                    answer, details = await plan_with_details(
+                        state,
+                        sc["scenario"],
+                        float(state.settings.DEFAULT_MAX_COST_USD),
+                        step_cache=step_cache,
+                        timeout_s=request_timeout_s,
+                    )
+                    grounding_report = details["grounding"]
+                    pipe_attempts = details["attempts"]
+                    step_tokens = details.get("step_tokens", {})
+                else:
+                    answer = await plan(state, sc["scenario"], float(state.settings.DEFAULT_MAX_COST_USD))
+                    grounding_report = {}
+                    pipe_attempts = []
+                    step_tokens = {}
+            except (BudgetExceededError, AllModelsFailedError) as exc:
+                logger.warning("Plan failed for %s: %s", sc["id"], exc)
+                return {
+                    "id": sc["id"],
+                    "scenario": sc["scenario"],
+                    "split": sc["split"],
+                    "tags": sc.get("tags", []),
+                    "cached": False,
+                    "draft_model": "none",
+                    "judge_model": None,
+                    "judge_failed": True,
+                    "budget_exceeded": isinstance(exc, BudgetExceededError),
+                    "grounding": {},
+                    "step_tokens": {},
+                    "attempts": [],
+                    "answer": None,
+                    "judge": None,
+                    "metrics": None,
+                }
             if use_answer_cache:
                 cache_payload = {
                     "answer": answer.model_dump(),
@@ -261,13 +283,15 @@ async def run_eval(
     step_cache: StepCache | None = None,
     write_reports: bool = True,
     use_answer_cache: bool = True,
+    shared_ledger: Ledger | None = None,
 ) -> dict[str, Any]:
-    """Run in-process evaluation over scenarios using cache for answers and a separate eval Ledger for judge calls."""
+    """Run in-process evaluation over scenarios using cache for answers and a separate (or shared) Ledger for judge calls."""
     owns_state = state is None
     if state is None:
         state = build_app_state(pipeline_path=pipeline_path, warm_retriever=True)
     if selected_chains is not None:
         state.selected = {step: [m for m in chain if m in state.models] for step, chain in selected_chains.items()}
+    eval_state = replace(state, ledger=shared_ledger) if shared_ledger is not None else state
 
     pipeline_raw = pipeline_path.read_text(encoding="utf-8")
     scenarios = scenarios_override if scenarios_override is not None else load_scenarios(scenarios_path, split=split)
@@ -293,7 +317,7 @@ async def run_eval(
             chunks = []
     norm_page_texts = build_norm_page_texts(chunks, active)
 
-    eval_ledger = Ledger(Decimal("50"))
+    eval_ledger = shared_ledger if shared_ledger is not None else Ledger(Decimal("50"))
     sem = asyncio.Semaphore(concurrency)
     judge_sem = asyncio.Semaphore(1)
     results = list(
@@ -301,7 +325,7 @@ async def run_eval(
             *(
                 _eval_one(
                     sc,
-                    state,
+                    eval_state,
                     eval_ledger,
                     pipeline_raw,
                     cache_dir,

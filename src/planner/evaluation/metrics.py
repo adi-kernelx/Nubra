@@ -195,7 +195,7 @@ def bootstrap_mean_ci(
 def aggregate_metrics(scenario_results: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate per-scenario evaluation records into summary quality, micro hallucination, cost, and latency stats."""
     judge_failed = sum(1 for r in scenario_results if r.get("judge_failed"))
-    valid = [r for r in scenario_results if not r.get("judge_failed")]
+    valid = [r for r in scenario_results if not r.get("judge_failed") and r.get("answer") is not None]
     if not valid:
         return {
             "n_scenarios": 0,
