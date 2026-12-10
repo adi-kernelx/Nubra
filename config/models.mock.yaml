@@ -1,0 +1,42 @@
+models:
+  - id: mock-fast
+    api: openai
+    base_url: http://127.0.0.1:9000/v1
+    api_key_env: MOCK_KEY_FAST
+    model: mock-fast
+    price_per_million_tokens:
+      input: 0.15
+      output: 0.30
+    limits:
+      requests_per_minute: 60
+      tokens_per_minute: 60000
+    supports_json_mode: true
+    timeout_s: 5
+
+  - id: mock-strong
+    api: openai
+    base_url: http://127.0.0.1:9000/v1
+    api_key_env: MOCK_KEY_STRONG
+    model: mock-strong
+    price_per_million_tokens:
+      input: 0.50
+      output: 1.50
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 40000
+    supports_json_mode: true
+    timeout_s: 5
+
+  - id: mock-claude
+    api: anthropic
+    base_url: http://127.0.0.1:9000/v1
+    api_key_env: MOCK_KEY_CLAUDE
+    model: mock-claude
+    price_per_million_tokens:
+      input: 1.00
+      output: 3.00
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 40000
+    supports_json_mode: false
+    timeout_s: 5

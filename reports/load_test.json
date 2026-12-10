@@ -1,0 +1,1169 @@
+[
+  {
+    "scenario": "A",
+    "description": "25 concurrent, no chaos",
+    "n_requests": 25,
+    "capacity": {
+      "available_rpm": 108,
+      "healthy_rpm_after_chaos": 108,
+      "calls_needed_est": 100
+    },
+    "status_counts": {
+      "200": 25
+    },
+    "error_types": {},
+    "latency_ms": {
+      "p50": 63865.2,
+      "p95": 64299.5,
+      "max": 64302.1
+    },
+    "retrieve_ms": {
+      "p50": 3336.4,
+      "p95": 7760.0
+    },
+    "rerank_shed": 21,
+    "usage_before": {
+      "spent": "0",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 0,
+      "output_tokens": 0
+    },
+    "usage_after": {
+      "spent": "0.06378405",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 108422,
+      "output_tokens": 4897
+    },
+    "usage_delta": {
+      "spent": "0.06378405",
+      "input_tokens": 108422,
+      "output_tokens": 4897
+    },
+    "header_totals_all": {
+      "cost_usd": "0.06378405",
+      "input_tokens": 108422,
+      "output_tokens": 4897
+    },
+    "response_totals_200": {
+      "cost_usd": "0.063785",
+      "input_tokens": 108422,
+      "output_tokens": 4897
+    },
+    "mock_stats": {
+      "keys": {
+        "key-fast": {
+          "requests": 30,
+          "tokens": 27342,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-strong": {
+          "requests": 15,
+          "tokens": 60446,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-claude": {
+          "requests": 30,
+          "tokens": 25531,
+          "violations": 0,
+          "errors_injected": 0
+        }
+      }
+    },
+    "planner_status": {
+      "models": {
+        "mock-fast": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 5,
+            "tokens": 20113,
+            "rpm_cap": 54,
+            "tpm_cap": 54000
+          }
+        },
+        "mock-strong": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 7,
+            "tokens": 28961,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        },
+        "mock-claude": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 22,
+            "tokens": 23621,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        }
+      },
+      "rerank_shed": 21
+    },
+    "fallbacks_from_logs": 15,
+    "attempt_outcomes": {
+      "mock-fast:ok": 30,
+      "mock-strong:ok": 15,
+      "mock-claude:ok": 30,
+      "mock-strong:RateLimitedError": 10,
+      "mock-claude:RateLimitedError": 5
+    },
+    "checks": [
+      {
+        "name": "mock_violations_zero",
+        "passed": true,
+        "detail": "violations=0"
+      },
+      {
+        "name": "headers_tokens_exact",
+        "passed": true,
+        "detail": "hdr=(108422,4897) vs usage_delta=(108422,4897)"
+      },
+      {
+        "name": "headers_cost_exact",
+        "passed": true,
+        "detail": "sum_hdr_cost=0.06378405 vs spent_delta=0.06378405"
+      },
+      {
+        "name": "body_200_tokens_exact",
+        "passed": true,
+        "detail": "body_200=(108422,4897) vs hdr_200=(108422,4897)"
+      },
+      {
+        "name": "body_200_cost_exact",
+        "passed": true,
+        "detail": "body_200_cost=0.063785 hdr_200_cost=0.06378405 diff=9.5E-7 tol=0.0000125"
+      },
+      {
+        "name": "reserved_zero",
+        "passed": true,
+        "detail": "reserved='0'"
+      },
+      {
+        "name": "max_latency_within_deadline",
+        "passed": true,
+        "detail": "max_ms=64302.1 limit=91000.0"
+      },
+      {
+        "name": "all_200",
+        "passed": true,
+        "detail": "codes=Counter({200: 25})"
+      }
+    ],
+    "failed_assertions": []
+  },
+  {
+    "scenario": "B",
+    "description": "50 concurrent, no chaos",
+    "n_requests": 50,
+    "capacity": {
+      "available_rpm": 108,
+      "healthy_rpm_after_chaos": 108,
+      "calls_needed_est": 200
+    },
+    "status_counts": {
+      "200": 33,
+      "429": 17
+    },
+    "error_types": {
+      "rate_limited": 17
+    },
+    "latency_ms": {
+      "p50": 64201.7,
+      "p95": 66940.8,
+      "max": 66991.8
+    },
+    "retrieve_ms": {
+      "p50": 6147.8,
+      "p95": 12505.0
+    },
+    "rerank_shed": 44,
+    "usage_before": {
+      "spent": "0.06378405",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 108422,
+      "output_tokens": 4897
+    },
+    "usage_after": {
+      "spent": "0.14104385",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 254601,
+      "output_tokens": 12505
+    },
+    "usage_delta": {
+      "spent": "0.07725980",
+      "input_tokens": 146179,
+      "output_tokens": 7608
+    },
+    "header_totals_all": {
+      "cost_usd": "0.07725980",
+      "input_tokens": 146179,
+      "output_tokens": 7608
+    },
+    "response_totals_200": {
+      "cost_usd": "0.076343",
+      "input_tokens": 142449,
+      "output_tokens": 6418
+    },
+    "mock_stats": {
+      "keys": {
+        "key-fast": {
+          "requests": 63,
+          "tokens": 58827,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-strong": {
+          "requests": 17,
+          "tokens": 62745,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-claude": {
+          "requests": 36,
+          "tokens": 32215,
+          "violations": 0,
+          "errors_injected": 0
+        }
+      }
+    },
+    "planner_status": {
+      "models": {
+        "mock-fast": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 13,
+            "tokens": 44352,
+            "rpm_cap": 54,
+            "tpm_cap": 54000
+          }
+        },
+        "mock-strong": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 8,
+            "tokens": 29643,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        },
+        "mock-claude": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 27,
+            "tokens": 30071,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        }
+      },
+      "rerank_shed": 65
+    },
+    "fallbacks_from_logs": 29,
+    "attempt_outcomes": {
+      "mock-fast:ok": 46,
+      "mock-strong:ok": 17,
+      "mock-claude:ok": 36,
+      "mock-strong:RateLimitedError": 16,
+      "mock-claude:RateLimitedError": 13
+    },
+    "checks": [
+      {
+        "name": "mock_violations_zero",
+        "passed": true,
+        "detail": "violations=0"
+      },
+      {
+        "name": "headers_tokens_exact",
+        "passed": true,
+        "detail": "hdr=(146179,7608) vs usage_delta=(146179,7608)"
+      },
+      {
+        "name": "headers_cost_exact",
+        "passed": true,
+        "detail": "sum_hdr_cost=0.07725980 vs spent_delta=0.07725980"
+      },
+      {
+        "name": "body_200_tokens_exact",
+        "passed": true,
+        "detail": "body_200=(142449,6418) vs hdr_200=(142449,6418)"
+      },
+      {
+        "name": "body_200_cost_exact",
+        "passed": true,
+        "detail": "body_200_cost=0.076343 hdr_200_cost=0.07634330 diff=3.0E-7 tol=0.0000165"
+      },
+      {
+        "name": "reserved_zero",
+        "passed": true,
+        "detail": "reserved='0'"
+      },
+      {
+        "name": "max_latency_within_deadline",
+        "passed": true,
+        "detail": "max_ms=66991.8 limit=91000.0"
+      },
+      {
+        "name": "no_unexpected_5xx",
+        "passed": true,
+        "detail": "unexpected_5xx=[]"
+      },
+      {
+        "name": "non_200_typed_error",
+        "passed": true,
+        "detail": "untyped=[]"
+      }
+    ],
+    "failed_assertions": []
+  },
+  {
+    "scenario": "C",
+    "description": "25 concurrent, mock-strong 30% 500",
+    "n_requests": 25,
+    "capacity": {
+      "available_rpm": 108,
+      "healthy_rpm_after_chaos": 108,
+      "calls_needed_est": 100
+    },
+    "status_counts": {
+      "200": 24,
+      "429": 1
+    },
+    "error_types": {
+      "rate_limited": 1
+    },
+    "latency_ms": {
+      "p50": 64810.3,
+      "p95": 65021.9,
+      "max": 65795.3
+    },
+    "retrieve_ms": {
+      "p50": 3277.8,
+      "p95": 7579.0
+    },
+    "rerank_shed": 21,
+    "usage_before": {
+      "spent": "0.14104385",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 254601,
+      "output_tokens": 12505
+    },
+    "usage_after": {
+      "spent": "0.19589680",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 359219,
+      "output_tokens": 17240
+    },
+    "usage_delta": {
+      "spent": "0.05485295",
+      "input_tokens": 104618,
+      "output_tokens": 4735
+    },
+    "header_totals_all": {
+      "cost_usd": "0.05485295",
+      "input_tokens": 104618,
+      "output_tokens": 4735
+    },
+    "response_totals_200": {
+      "cost_usd": "0.054802",
+      "input_tokens": 104400,
+      "output_tokens": 4665
+    },
+    "mock_stats": {
+      "keys": {
+        "key-strong": {
+          "requests": 14,
+          "tokens": 53615,
+          "violations": 0,
+          "errors_injected": 4
+        },
+        "key-fast": {
+          "requests": 36,
+          "tokens": 45006,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-claude": {
+          "requests": 27,
+          "tokens": 25278,
+          "violations": 0,
+          "errors_injected": 0
+        }
+      }
+    },
+    "planner_status": {
+      "models": {
+        "mock-fast": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 11,
+            "tokens": 37771,
+            "rpm_cap": 54,
+            "tpm_cap": 54000
+          }
+        },
+        "mock-strong": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 7,
+            "tokens": 29233,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        },
+        "mock-claude": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 23,
+            "tokens": 24326,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        }
+      },
+      "rerank_shed": 86
+    },
+    "fallbacks_from_logs": 29,
+    "attempt_outcomes": {
+      "mock-fast:ok": 35,
+      "mock-strong:ok": 10,
+      "mock-claude:ok": 27,
+      "mock-strong:ProviderServerError": 4,
+      "mock-strong:RateLimitedError": 14,
+      "mock-claude:RateLimitedError": 11
+    },
+    "checks": [
+      {
+        "name": "mock_violations_zero",
+        "passed": true,
+        "detail": "violations=0"
+      },
+      {
+        "name": "headers_tokens_exact",
+        "passed": true,
+        "detail": "hdr=(104618,4735) vs usage_delta=(104618,4735)"
+      },
+      {
+        "name": "headers_cost_exact",
+        "passed": true,
+        "detail": "sum_hdr_cost=0.05485295 vs spent_delta=0.05485295"
+      },
+      {
+        "name": "body_200_tokens_exact",
+        "passed": true,
+        "detail": "body_200=(104400,4665) vs hdr_200=(104400,4665)"
+      },
+      {
+        "name": "body_200_cost_exact",
+        "passed": true,
+        "detail": "body_200_cost=0.054802 hdr_200_cost=0.05479925 diff=0.00000275 tol=0.0000120"
+      },
+      {
+        "name": "reserved_zero",
+        "passed": true,
+        "detail": "reserved='0'"
+      },
+      {
+        "name": "max_latency_within_deadline",
+        "passed": true,
+        "detail": "max_ms=65795.3 limit=91000.0"
+      },
+      {
+        "name": "no_unexpected_5xx",
+        "passed": true,
+        "detail": "unexpected_5xx=[]"
+      },
+      {
+        "name": "non_200_typed_error",
+        "passed": true,
+        "detail": "untyped=[]"
+      },
+      {
+        "name": "fallbacks_observed",
+        "passed": true,
+        "detail": "fallbacks=29"
+      }
+    ],
+    "failed_assertions": []
+  },
+  {
+    "scenario": "D",
+    "description": "25 concurrent, mock-strong 100% 500",
+    "n_requests": 25,
+    "capacity": {
+      "available_rpm": 108,
+      "healthy_rpm_after_chaos": 81,
+      "calls_needed_est": 100
+    },
+    "status_counts": {
+      "200": 21,
+      "429": 4
+    },
+    "error_types": {
+      "rate_limited": 4
+    },
+    "latency_ms": {
+      "p50": 64203.0,
+      "p95": 64734.4,
+      "max": 64748.9
+    },
+    "retrieve_ms": {
+      "p50": 3277.4,
+      "p95": 6165.9
+    },
+    "rerank_shed": 21,
+    "usage_before": {
+      "spent": "0.19589680",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 359219,
+      "output_tokens": 17240
+    },
+    "usage_after": {
+      "spent": "0.26586495",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 452522,
+      "output_tokens": 21617
+    },
+    "usage_delta": {
+      "spent": "0.06996815",
+      "input_tokens": 93303,
+      "output_tokens": 4377
+    },
+    "header_totals_all": {
+      "cost_usd": "0.06996815",
+      "input_tokens": 93303,
+      "output_tokens": 4377
+    },
+    "response_totals_200": {
+      "cost_usd": "0.069754",
+      "input_tokens": 92425,
+      "output_tokens": 4097
+    },
+    "mock_stats": {
+      "keys": {
+        "key-strong": {
+          "requests": 6,
+          "tokens": 24908,
+          "violations": 0,
+          "errors_injected": 6
+        },
+        "key-fast": {
+          "requests": 36,
+          "tokens": 37277,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-claude": {
+          "requests": 31,
+          "tokens": 60403,
+          "violations": 0,
+          "errors_injected": 0
+        }
+      }
+    },
+    "planner_status": {
+      "models": {
+        "mock-fast": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 11,
+            "tokens": 30038,
+            "rpm_cap": 54,
+            "tpm_cap": 54000
+          }
+        },
+        "mock-strong": {
+          "breaker": "OPEN",
+          "window": {
+            "requests": 2,
+            "tokens": 14967,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        },
+        "mock-claude": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 17,
+            "tokens": 29640,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        }
+      },
+      "rerank_shed": 107
+    },
+    "fallbacks_from_logs": 37,
+    "attempt_outcomes": {
+      "mock-fast:ok": 32,
+      "mock-strong:breaker_open": 21,
+      "mock-claude:ok": 31,
+      "mock-strong:ProviderServerError": 5,
+      "mock-claude:RateLimitedError": 11
+    },
+    "checks": [
+      {
+        "name": "mock_violations_zero",
+        "passed": true,
+        "detail": "violations=0"
+      },
+      {
+        "name": "headers_tokens_exact",
+        "passed": true,
+        "detail": "hdr=(93303,4377) vs usage_delta=(93303,4377)"
+      },
+      {
+        "name": "headers_cost_exact",
+        "passed": true,
+        "detail": "sum_hdr_cost=0.06996815 vs spent_delta=0.06996815"
+      },
+      {
+        "name": "body_200_tokens_exact",
+        "passed": true,
+        "detail": "body_200=(92425,4097) vs hdr_200=(92425,4097)"
+      },
+      {
+        "name": "body_200_cost_exact",
+        "passed": true,
+        "detail": "body_200_cost=0.069754 hdr_200_cost=0.06975245 diff=0.00000155 tol=0.0000105"
+      },
+      {
+        "name": "reserved_zero",
+        "passed": true,
+        "detail": "reserved='0'"
+      },
+      {
+        "name": "max_latency_within_deadline",
+        "passed": true,
+        "detail": "max_ms=64748.9 limit=91000.0"
+      },
+      {
+        "name": "no_unexpected_5xx",
+        "passed": true,
+        "detail": "unexpected_5xx=[]"
+      },
+      {
+        "name": "non_200_typed_error",
+        "passed": true,
+        "detail": "untyped=[]"
+      },
+      {
+        "name": "breaker_open",
+        "passed": true,
+        "detail": "mock-strong breaker=OPEN"
+      }
+    ],
+    "failed_assertions": []
+  },
+  {
+    "scenario": "E",
+    "description": "25 concurrent, mock-strong hangs 120s",
+    "n_requests": 25,
+    "capacity": {
+      "available_rpm": 108,
+      "healthy_rpm_after_chaos": 81,
+      "calls_needed_est": 100
+    },
+    "status_counts": {
+      "200": 20,
+      "429": 5
+    },
+    "error_types": {
+      "rate_limited": 5
+    },
+    "latency_ms": {
+      "p50": 69102.0,
+      "p95": 69298.1,
+      "max": 69301.0
+    },
+    "retrieve_ms": {
+      "p50": 3254.4,
+      "p95": 7788.6
+    },
+    "rerank_shed": 21,
+    "usage_before": {
+      "spent": "0",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 0,
+      "output_tokens": 0
+    },
+    "usage_after": {
+      "spent": "0.08000820",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 118592,
+      "output_tokens": 4247
+    },
+    "usage_delta": {
+      "spent": "0.08000820",
+      "input_tokens": 118592,
+      "output_tokens": 4247
+    },
+    "header_totals_all": {
+      "cost_usd": "0.08000820",
+      "input_tokens": 118592,
+      "output_tokens": 4247
+    },
+    "response_totals_200": {
+      "cost_usd": "0.077020",
+      "input_tokens": 112051,
+      "output_tokens": 3897
+    },
+    "mock_stats": {
+      "keys": {
+        "key-strong": {
+          "requests": 6,
+          "tokens": 24503,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-fast": {
+          "requests": 36,
+          "tokens": 36041,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-claude": {
+          "requests": 29,
+          "tokens": 54953,
+          "violations": 0,
+          "errors_injected": 0
+        }
+      }
+    },
+    "planner_status": {
+      "models": {
+        "mock-fast": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 11,
+            "tokens": 28804,
+            "rpm_cap": 54,
+            "tpm_cap": 54000
+          }
+        },
+        "mock-strong": {
+          "breaker": "OPEN",
+          "window": {
+            "requests": 5,
+            "tokens": 30112,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        },
+        "mock-claude": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 17,
+            "tokens": 30104,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        }
+      },
+      "rerank_shed": 21
+    },
+    "fallbacks_from_logs": 36,
+    "attempt_outcomes": {
+      "mock-fast:ok": 31,
+      "mock-strong:ProviderTimeoutError": 5,
+      "mock-strong:breaker_open": 10,
+      "mock-claude:ok": 29,
+      "mock-strong:RateLimitedError": 10,
+      "mock-claude:RateLimitedError": 11
+    },
+    "checks": [
+      {
+        "name": "mock_violations_zero",
+        "passed": true,
+        "detail": "violations=0"
+      },
+      {
+        "name": "headers_tokens_exact",
+        "passed": true,
+        "detail": "hdr=(118592,4247) vs usage_delta=(118592,4247)"
+      },
+      {
+        "name": "headers_cost_exact",
+        "passed": true,
+        "detail": "sum_hdr_cost=0.08000820 vs spent_delta=0.08000820"
+      },
+      {
+        "name": "body_200_tokens_exact",
+        "passed": true,
+        "detail": "body_200=(112051,3897) vs hdr_200=(112051,3897)"
+      },
+      {
+        "name": "body_200_cost_exact",
+        "passed": true,
+        "detail": "body_200_cost=0.077020 hdr_200_cost=0.07701805 diff=0.00000195 tol=0.0000100"
+      },
+      {
+        "name": "reserved_zero",
+        "passed": true,
+        "detail": "reserved='0'"
+      },
+      {
+        "name": "max_latency_within_deadline",
+        "passed": true,
+        "detail": "max_ms=69301.0 limit=91000.0"
+      },
+      {
+        "name": "no_unexpected_5xx",
+        "passed": true,
+        "detail": "unexpected_5xx=[]"
+      },
+      {
+        "name": "non_200_typed_error",
+        "passed": true,
+        "detail": "untyped=[]"
+      },
+      {
+        "name": "timeout_observed",
+        "passed": true,
+        "detail": "timeout_attempt=True"
+      }
+    ],
+    "failed_assertions": []
+  },
+  {
+    "scenario": "F",
+    "description": "25 concurrent, tiny budget (~5 answers)",
+    "n_requests": 25,
+    "capacity": {
+      "available_rpm": 108,
+      "healthy_rpm_after_chaos": 108,
+      "calls_needed_est": 100
+    },
+    "status_counts": {
+      "200": 5,
+      "402": 20
+    },
+    "error_types": {
+      "budget_exhausted": 20
+    },
+    "latency_ms": {
+      "p50": 3894.6,
+      "p95": 8353.0,
+      "max": 8873.7
+    },
+    "retrieve_ms": {
+      "p50": 3196.2,
+      "p95": 3232.3
+    },
+    "rerank_shed": 21,
+    "usage_before": {
+      "spent": "0",
+      "reserved": "0",
+      "total": "0.018",
+      "input_tokens": 0,
+      "output_tokens": 0
+    },
+    "usage_after": {
+      "spent": "0.01378950",
+      "reserved": "0",
+      "total": "0.018",
+      "input_tokens": 27121,
+      "output_tokens": 2379
+    },
+    "usage_delta": {
+      "spent": "0.01378950",
+      "input_tokens": 27121,
+      "output_tokens": 2379
+    },
+    "header_totals_all": {
+      "cost_usd": "0.01378950",
+      "input_tokens": 27121,
+      "output_tokens": 2379
+    },
+    "response_totals_200": {
+      "cost_usd": "0.012711",
+      "input_tokens": 22737,
+      "output_tokens": 979
+    },
+    "mock_stats": {
+      "keys": {
+        "key-fast": {
+          "requests": 25,
+          "tokens": 7240,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-strong": {
+          "requests": 5,
+          "tokens": 21066,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-claude": {
+          "requests": 5,
+          "tokens": 1194,
+          "violations": 0,
+          "errors_injected": 0
+        }
+      }
+    },
+    "planner_status": {
+      "models": {
+        "mock-fast": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 25,
+            "tokens": 7240,
+            "rpm_cap": 54,
+            "tpm_cap": 54000
+          }
+        },
+        "mock-strong": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 5,
+            "tokens": 21066,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        },
+        "mock-claude": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 5,
+            "tokens": 1194,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        }
+      },
+      "rerank_shed": 21
+    },
+    "fallbacks_from_logs": 0,
+    "attempt_outcomes": {
+      "mock-fast:ok": 5,
+      "mock-strong:ok": 5,
+      "mock-claude:ok": 5
+    },
+    "checks": [
+      {
+        "name": "mock_violations_zero",
+        "passed": true,
+        "detail": "violations=0"
+      },
+      {
+        "name": "headers_tokens_exact",
+        "passed": true,
+        "detail": "hdr=(27121,2379) vs usage_delta=(27121,2379)"
+      },
+      {
+        "name": "headers_cost_exact",
+        "passed": true,
+        "detail": "sum_hdr_cost=0.01378950 vs spent_delta=0.01378950"
+      },
+      {
+        "name": "body_200_tokens_exact",
+        "passed": true,
+        "detail": "body_200=(22737,979) vs hdr_200=(22737,979)"
+      },
+      {
+        "name": "body_200_cost_exact",
+        "passed": true,
+        "detail": "body_200_cost=0.012711 hdr_200_cost=0.01271190 diff=9.0E-7 tol=0.0000025"
+      },
+      {
+        "name": "reserved_zero",
+        "passed": true,
+        "detail": "reserved='0'"
+      },
+      {
+        "name": "max_latency_within_deadline",
+        "passed": true,
+        "detail": "max_ms=8873.7 limit=91000.0"
+      },
+      {
+        "name": "some_200_and_rest_402",
+        "passed": true,
+        "detail": "200=5, 402_budget_exhausted=20"
+      },
+      {
+        "name": "spent_le_total",
+        "passed": true,
+        "detail": "spent=0.01378950 total=0.018"
+      }
+    ],
+    "failed_assertions": []
+  },
+  {
+    "scenario": "G",
+    "description": "40 concurrent, max_in_flight=10",
+    "n_requests": 40,
+    "capacity": {
+      "available_rpm": 108,
+      "healthy_rpm_after_chaos": 108,
+      "calls_needed_est": 160
+    },
+    "status_counts": {
+      "200": 10,
+      "429": 30
+    },
+    "error_types": {
+      "overloaded": 30
+    },
+    "latency_ms": {
+      "p50": 602.7,
+      "p95": 7737.8,
+      "max": 63608.1
+    },
+    "retrieve_ms": {
+      "p50": 3246.8,
+      "p95": 4655.0
+    },
+    "rerank_shed": 8,
+    "usage_before": {
+      "spent": "0",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 0,
+      "output_tokens": 0
+    },
+    "usage_after": {
+      "spent": "0.02485845",
+      "reserved": "0",
+      "total": "50",
+      "input_tokens": 44391,
+      "output_tokens": 1944
+    },
+    "usage_delta": {
+      "spent": "0.02485845",
+      "input_tokens": 44391,
+      "output_tokens": 1944
+    },
+    "header_totals_all": {
+      "cost_usd": "0.02485845",
+      "input_tokens": 44391,
+      "output_tokens": 1944
+    },
+    "response_totals_200": {
+      "cost_usd": "0.024859",
+      "input_tokens": 44391,
+      "output_tokens": 1944
+    },
+    "mock_stats": {
+      "keys": {
+        "key-fast": {
+          "requests": 10,
+          "tokens": 2903,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-strong": {
+          "requests": 10,
+          "tokens": 41056,
+          "violations": 0,
+          "errors_injected": 0
+        },
+        "key-claude": {
+          "requests": 10,
+          "tokens": 2376,
+          "violations": 0,
+          "errors_injected": 0
+        }
+      }
+    },
+    "planner_status": {
+      "models": {
+        "mock-fast": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 0,
+            "tokens": 0,
+            "rpm_cap": 54,
+            "tpm_cap": 54000
+          }
+        },
+        "mock-strong": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 3,
+            "tokens": 11897,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        },
+        "mock-claude": {
+          "breaker": "CLOSED",
+          "window": {
+            "requests": 3,
+            "tokens": 712,
+            "rpm_cap": 27,
+            "tpm_cap": 36000
+          }
+        }
+      },
+      "rerank_shed": 8
+    },
+    "fallbacks_from_logs": 0,
+    "attempt_outcomes": {
+      "mock-fast:ok": 10,
+      "mock-strong:ok": 10,
+      "mock-claude:ok": 10
+    },
+    "checks": [
+      {
+        "name": "mock_violations_zero",
+        "passed": true,
+        "detail": "violations=0"
+      },
+      {
+        "name": "headers_tokens_exact",
+        "passed": true,
+        "detail": "hdr=(44391,1944) vs usage_delta=(44391,1944)"
+      },
+      {
+        "name": "headers_cost_exact",
+        "passed": true,
+        "detail": "sum_hdr_cost=0.02485845 vs spent_delta=0.02485845"
+      },
+      {
+        "name": "body_200_tokens_exact",
+        "passed": true,
+        "detail": "body_200=(44391,1944) vs hdr_200=(44391,1944)"
+      },
+      {
+        "name": "body_200_cost_exact",
+        "passed": true,
+        "detail": "body_200_cost=0.024859 hdr_200_cost=0.02485845 diff=5.5E-7 tol=0.0000050"
+      },
+      {
+        "name": "reserved_zero",
+        "passed": true,
+        "detail": "reserved='0'"
+      },
+      {
+        "name": "max_latency_within_deadline",
+        "passed": true,
+        "detail": "max_ms=63608.1 limit=91000.0"
+      },
+      {
+        "name": "some_429_overloaded",
+        "passed": true,
+        "detail": "429_overloaded=30"
+      },
+      {
+        "name": "none_5xx",
+        "passed": true,
+        "detail": "5xx=0"
+      }
+    ],
+    "failed_assertions": []
+  }
+]

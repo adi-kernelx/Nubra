@@ -1,0 +1,12 @@
+analyze:
+  - mock-fast
+  - mock-strong
+  - mock-claude
+draft:
+  - mock-strong
+  - mock-claude
+  - mock-fast
+verify:
+  - mock-claude
+  - mock-fast
+  - mock-strong
