@@ -1,14 +1,24 @@
+# min_quality: 0.80
+# status: infeasible
+# quality: 0.6140
+# n: 18
+# ci_95: [0.5137, 0.6971]
+# date: 2026-12-10
 analyze:
-  - groq-gpt-oss-20b
-  - groq-qwen-27b
-  - gemini-flash-lite
+- groq-gpt-oss-20b
+- groq-gpt-oss-120b
+- gemini-flash-lite
+- groq-qwen-27b
+- openrouter-free
+- gemini-flash
 draft:
-  - gemini-flash
-  - groq-gpt-oss-120b
-  - groq-qwen-27b
-  - gemini-flash-lite
-  - openrouter-free
+- gemini-flash-lite
+- openrouter-free
+- gemini-flash
 verify:
-  - groq-gpt-oss-20b
-  - gemini-flash-lite
-  - groq-qwen-27b
+- gemini-flash-lite
+- groq-gpt-oss-20b
+- groq-gpt-oss-120b
+- groq-qwen-27b
+- openrouter-free
+- gemini-flash

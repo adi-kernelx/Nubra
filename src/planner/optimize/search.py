@@ -8,6 +8,7 @@ from decimal import Decimal
 import inspect
 import itertools
 import logging
+import math
 import os
 from pathlib import Path
 import random
@@ -23,9 +24,9 @@ logger = logging.getLogger(__name__)
 STEPS: tuple[str, ...] = ("analyze", "draft", "verify")
 
 DEFAULT_STEP_TOKENS: dict[str, tuple[float, float]] = {
-    "analyze": (400.0, 180.0),
-    "draft": (4800.0, 1000.0),
-    "verify": (900.0, 220.0),
+    "analyze": (400.0, 1000.0),
+    "draft": (4800.0, 1800.0),
+    "verify": (900.0, 1200.0),
 }
 
 CSV_COLUMNS: list[str] = [
@@ -78,6 +79,10 @@ class OptimizeResult:
     step_tokens: dict[str, tuple[float, float]]
     candidates: list[tuple[dict[str, str], Decimal]] = field(default_factory=list)
     rows: list[dict[str, Any]] = field(default_factory=list)
+    eligible_models: dict[str, list[str]] = field(default_factory=dict)
+    dropped_tpm: list[tuple[str, str]] = field(default_factory=list)
+    best_n: int = 0
+    best_ci: tuple[float, float] = (0.0, 0.0)
 
 
 def load_available_models(
@@ -121,7 +126,7 @@ def order_representative_scenarios(
 
 
 def step_cost_usd(cfg: ModelConfig, in_tok: float, out_tok: float) -> Decimal:
-    """Estimate USD cost of a single step execution given mean input/output tokens."""
+    """Estimate USD cost of a single step execution given input/output tokens."""
     return (
         Decimal(str(in_tok)) * cfg.price_per_million_tokens.input
         + Decimal(str(out_tok)) * cfg.price_per_million_tokens.output
@@ -145,8 +150,10 @@ def model_fits_step(
     tokens_pair: tuple[float, float],
     safety: float = 0.9,
 ) -> bool:
-    """Return True if a step's estimated tokens fit within the model's tpm * safety cap."""
-    return (tokens_pair[0] + tokens_pair[1]) <= (cfg.limits.tokens_per_minute * safety)
+    """Match SlidingWindowLimiter.acquire() RequestTooLargeError check: est_tokens <= max(1, floor(tpm * safety))."""
+    tpm_cap = max(1, math.floor(cfg.limits.tokens_per_minute * safety))
+    est_tokens = math.ceil(tokens_pair[0] + tokens_pair[1])
+    return est_tokens <= tpm_cap
 
 
 def _combo_key(combo: dict[str, str], steps: tuple[str, ...]) -> tuple[str, ...]:
@@ -154,9 +161,10 @@ def _combo_key(combo: dict[str, str], steps: tuple[str, ...]) -> tuple[str, ...]
 
 
 def _default_baseline(
+    eligible: dict[str, list[str]],
     models: dict[str, ModelConfig],
     steps: tuple[str, ...],
-    step_tokens: dict[str, tuple[float, float]],
+    cost_tokens: dict[str, tuple[float, float]],
     selected_path: Path | None = Path("config/selected.yaml"),
 ) -> dict[str, str]:
     raw_sel: dict[str, list[str]] = {}
@@ -164,11 +172,12 @@ def _default_baseline(
         raw_sel = yaml.safe_load(selected_path.read_text(encoding="utf-8")) or {}
     out: dict[str, str] = {}
     for s in steps:
-        primaries = [m for m in raw_sel.get(s, []) if m in models]
+        elig_set = set(eligible[s])
+        primaries = [m for m in raw_sel.get(s, []) if m in elig_set]
         if primaries:
             out[s] = primaries[0]
         else:
-            out[s] = min(models, key=lambda mid: step_cost_usd(models[mid], *step_tokens[s]))
+            out[s] = min(eligible[s], key=lambda mid: step_cost_usd(models[mid], *cost_tokens[s]))
     return out
 
 
@@ -206,6 +215,8 @@ def _write_selected_yaml(
     min_quality: float,
     status: str,
     quality: float,
+    n_scenarios: int,
+    ci: tuple[float, float],
     run_date: date,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -213,6 +224,8 @@ def _write_selected_yaml(
         f"# min_quality: {min_quality:.2f}\n"
         f"# status: {status}\n"
         f"# quality: {quality:.4f}\n"
+        f"# n: {n_scenarios}\n"
+        f"# ci_95: [{ci[0]:.4f}, {ci[1]:.4f}]\n"
         f"# date: {run_date.isoformat()}\n"
     )
     body = yaml.safe_dump(selected_chains, sort_keys=False)
@@ -259,6 +272,8 @@ async def run_search(
     screen_n: int = 6,
     rungs: list[int] | tuple[int, ...] = (6, 12),
     max_evals: int | None = None,
+    step_tokens: dict[str, tuple[float, float]] | None = None,
+    fallback_models: dict[str, ModelConfig] | None = None,
 ) -> OptimizeResult:
     """Run constrained branch-and-bound + successive-halving model search within budget_usd."""
     if not models:
@@ -267,20 +282,49 @@ async def run_search(
     if not scenario_ids:
         raise ValueError("Scenarios list cannot be empty.")
 
-    step_tokens = dict(DEFAULT_STEP_TOKENS)
-    base_combo = baseline or _default_baseline(models, steps, step_tokens, selected_in_path)
+    fit_tokens: dict[str, tuple[float, float]] = dict(step_tokens) if step_tokens is not None else dict(DEFAULT_STEP_TOKENS)
+    cost_tokens: dict[str, tuple[float, float]] = dict(fit_tokens)
+
+    eligible: dict[str, list[str]] = {
+        s: [mid for mid, cfg in models.items() if model_fits_step(cfg, fit_tokens[s], limit_safety)]
+        for s in steps
+    }
+    dropped_tpm: list[tuple[str, str]] = [
+        (s, mid) for s in steps for mid in models if mid not in eligible[s]
+    ]
     brute_force_evals = (len(models) ** len(steps)) * len(scenario_ids)
 
+    missing_steps = [s for s in steps if not eligible[s]]
+    if missing_steps:
+        logger.error("No eligible models fit TPM limits for step(s): %s", missing_steps)
+        return OptimizeResult(
+            status="infeasible",
+            chosen_combo={},
+            selected_chains={},
+            best_quality=0.0,
+            brute_force_evals=brute_force_evals,
+            scenarios_evaluated=0,
+            total_spent_usd=Decimal("0"),
+            step_tokens=fit_tokens,
+            candidates=[],
+            rows=[],
+            eligible_models=eligible,
+            dropped_tpm=dropped_tpm,
+        )
+
+    if baseline is not None and all(baseline.get(s) in eligible[s] for s in steps):
+        base_combo = {s: baseline[s] for s in steps}
+    else:
+        if baseline is not None:
+            logger.warning("Provided baseline includes TPM-ineligible model; selecting eligible baseline instead.")
+        base_combo = _default_baseline(eligible, models, steps, cost_tokens, selected_in_path)
+
     if dry_run:
-        eligible = {
-            s: [mid for mid, cfg in models.items() if model_fits_step(cfg, step_tokens[s], limit_safety)]
-            for s in steps
-        }
         cand_list = [
-            (dict(zip(steps, tup)), est_combo_cost(dict(zip(steps, tup)), models, step_tokens))
+            (dict(zip(steps, tup)), est_combo_cost(dict(zip(steps, tup)), models, cost_tokens))
             for tup in itertools.product(*(eligible[s] for s in steps))
         ]
-        cand_list.sort(key=lambda item: (item[1], tuple(item[0][s] for s in steps)))
+        cand_list.sort(key=lambda item: (item[1], _combo_key(item[0], steps)))
         return OptimizeResult(
             status="dry_run",
             chosen_combo=base_combo,
@@ -289,9 +333,11 @@ async def run_search(
             brute_force_evals=brute_force_evals,
             scenarios_evaluated=0,
             total_spent_usd=Decimal("0"),
-            step_tokens=step_tokens,
+            step_tokens=fit_tokens,
             candidates=cand_list,
             rows=[],
+            eligible_models=eligible,
+            dropped_tpm=dropped_tpm,
         )
 
     budget_cap = Decimal(str(budget_usd))
@@ -302,20 +348,36 @@ async def run_search(
     scenarios_evaluated = 0
     hit_eval_limit = False
 
+    def _is_eligible_combo(combo: dict[str, str]) -> bool:
+        return all(combo[s] in eligible[s] for s in steps)
+
+    best_complete: tuple[dict[str, str], EvalResult, Decimal] | None = None
+
+    def _consider_complete(combo: dict[str, str], res: EvalResult, c_est: Decimal) -> None:
+        nonlocal best_complete
+        if not res.complete or res.quality <= 0.0 or not _is_eligible_combo(combo):
+            return
+        if best_complete is None or (res.n, res.quality) > (best_complete[1].n, best_complete[1].quality):
+            best_complete = (dict(combo), res, c_est)
+
     async def _reserve_and_eval(
         phase: str,
         combo: dict[str, str],
         sids: list[str],
     ) -> tuple[EvalResult | None, Decimal, str]:
         nonlocal scenarios_evaluated, hit_eval_limit
-        est_c = est_combo_cost(combo, models, step_tokens)
+        est_c = est_combo_cost(combo, models, cost_tokens)
         n = len(sids)
         if hit_eval_limit or (max_evals is not None and scenarios_evaluated >= max_evals):
             hit_eval_limit = True
             rows.append(_make_row(phase, combo, n, est_c, "skipped_limit", ledger.spent))
             return None, est_c, "skipped_limit"
 
-        projected = (Decimal(n) * est_c * Decimal("1.3")) + (Decimal(n) * judge_est_per_scenario)
+        # The evaluator reserves worst-case cost per in-flight request (input + max_tokens),
+        # so the cap needs headroom for those reservations; unused headroom is released on commit.
+        worst_c = est_combo_cost(combo, models, fit_tokens)
+        headroom = Decimal(4) * (worst_c + judge_est_per_scenario)
+        projected = (Decimal(n) * est_c * Decimal("1.3")) + (Decimal(n) * judge_est_per_scenario) + headroom
         try:
             res = await opt_budget.reserve(projected)
         except BudgetExceededError:
@@ -344,67 +406,108 @@ async def run_search(
             judge_cost=out.judge_cost,
         )
         eval_memo[(_combo_key(combo, steps), len(sids))] = checked
+        _consider_complete(combo, checked, est_c)
         return checked, est_c, "ok"
 
-    # Phase a: CALIBRATE on up to 4 scenarios with baseline
+    # Phase a: CALIBRATE on up to 4 scenarios with baseline (updates cost_tokens only, never weakens fit_tokens).
     cal_ids = scenario_ids[: min(4, len(scenario_ids))]
-    cal_res, cal_est, _ = await _reserve_and_eval("calibrate", base_combo, cal_ids)
+    cal_res, _, _ = await _reserve_and_eval("calibrate", base_combo, cal_ids)
     if cal_res is not None:
         if cal_res.step_tokens:
             for s in steps:
                 if s in cal_res.step_tokens:
-                    step_tokens[s] = cal_res.step_tokens[s]
+                    cost_tokens[s] = cal_res.step_tokens[s]
         rows.append(
             _make_row(
                 "calibrate",
                 base_combo,
                 cal_res.n,
-                est_combo_cost(base_combo, models, step_tokens),
+                est_combo_cost(base_combo, models, cost_tokens),
                 "calibrated" if cal_res.complete else "incomplete",
                 ledger.spent,
                 cal_res,
             )
         )
 
-    # Phase b: SCREEN per step, fixing other steps at baseline
+    # Record dropped ineligible models cleanly in CSV before screening.
+    for s, mid in dropped_tpm:
+        drop_combo = {**base_combo, s: mid}
+        rows.append(_make_row("screen", drop_combo, 0, est_combo_cost(drop_combo, models, cost_tokens), "skipped_tpm", ledger.spent))
+
+    # Phase b: SCREEN eligible models per step against complete baseline (or best complete screen result).
     screen_ids = scenario_ids[: min(screen_n, len(scenario_ids))]
+    screen_scores: dict[tuple[str, str], float] = {}
     survivors: dict[str, list[str]] = {s: [] for s in steps}
-    for s in steps:
-        sorted_mids = sorted(models.keys(), key=lambda mid: step_cost_usd(models[mid], *step_tokens[s]))
-        for mid in sorted_mids:
-            if not model_fits_step(models[mid], step_tokens[s], limit_safety):
-                combo = {**base_combo, s: mid}
-                rows.append(_make_row("screen", combo, 0, est_combo_cost(combo, models, step_tokens), "skipped_tpm", ledger.spent))
-                continue
-            combo = {**base_combo, s: mid}
-            mkey = (_combo_key(combo, steps), len(screen_ids))
-            est_c = est_combo_cost(combo, models, step_tokens)
-            if mkey in eval_memo:
-                res = eval_memo[mkey]
-            else:
-                res, est_c, skip_reason = await _reserve_and_eval("screen", combo, screen_ids)
+
+    async def _get_screen_eval(combo: dict[str, str]) -> tuple[EvalResult | None, Decimal, bool]:
+        mkey = (_combo_key(combo, steps), len(screen_ids))
+        est_c = est_combo_cost(combo, models, cost_tokens)
+        if mkey in eval_memo:
+            return eval_memo[mkey], est_c, True
+        res, est_c, _ = await _reserve_and_eval("screen", combo, screen_ids)
+        return res, est_c, False
+
+    async def _screen_around(center_combo: dict[str, str], threshold_ref: float | None) -> tuple[dict[str, str], EvalResult] | None:
+        best_round: tuple[dict[str, str], EvalResult] | None = None
+        for s in steps:
+            sorted_mids = sorted(eligible[s], key=lambda mid: step_cost_usd(models[mid], *cost_tokens[s]))
+            for mid in sorted_mids:
+                combo = {**center_combo, s: mid}
+                res, est_c, from_memo = await _get_screen_eval(combo)
                 if res is None:
                     continue
+                if res.complete and res.quality > 0.0:
+                    prev_q = screen_scores.get((s, mid), -1.0)
+                    if res.quality > prev_q:
+                        screen_scores[(s, mid)] = res.quality
+                    if best_round is None or res.quality > best_round[1].quality:
+                        best_round = (dict(combo), res)
+
                 if not res.complete:
-                    rows.append(_make_row("screen", combo, res.n, est_c, "incomplete", ledger.spent, res))
+                    if not from_memo:
+                        rows.append(_make_row("screen", combo, res.n, est_c, "incomplete", ledger.spent, res))
                     continue
-                status = "survived" if res.quality >= min_quality - 0.10 else "screened_out"
-                rows.append(_make_row("screen", combo, res.n, est_c, status, ledger.spent, res))
-            if res.complete and res.quality >= min_quality - 0.10 and mid not in survivors[s]:
-                survivors[s].append(mid)
+
+                if threshold_ref is not None:
+                    survived = (combo == center_combo) or (res.quality >= threshold_ref - 0.10)
+                    if survived and mid not in survivors[s]:
+                        survivors[s].append(mid)
+                    if not from_memo:
+                        rows.append(_make_row("screen", combo, res.n, est_c, "survived" if survived else "screened_out", ledger.spent, res))
+                elif not from_memo:
+                    rows.append(_make_row("screen", combo, res.n, est_c, "screen_probe", ledger.spent, res))
+        return best_round
+
+    base_screen_res, base_screen_est, base_from_memo = await _get_screen_eval(base_combo)
+    if base_screen_res is not None and base_screen_res.complete:
+        if not base_from_memo:
+            rows.append(_make_row("screen", base_combo, base_screen_res.n, base_screen_est, "survived", ledger.spent, base_screen_res))
+        for s in steps:
+            screen_scores[(s, base_combo[s])] = max(screen_scores.get((s, base_combo[s]), -1.0), base_screen_res.quality)
+            survivors[s].append(base_combo[s])
+        await _screen_around(base_combo, base_screen_res.quality)
+    else:
+        if base_screen_res is not None and not base_from_memo:
+            rows.append(_make_row("screen", base_combo, base_screen_res.n, base_screen_est, "incomplete", ledger.spent, base_screen_res))
+        probe_best = await _screen_around(base_combo, None)
+        if probe_best is not None:
+            new_center, new_ref_res = probe_best
+            survivors = {s: [new_center[s]] for s in steps}
+            await _screen_around(new_center, new_ref_res.quality)
 
     # Phase c: ENUMERATE surviving combinations sorted by est_cost ascending
     candidates: list[tuple[dict[str, str], Decimal]] = [
-        (dict(zip(steps, tup)), est_combo_cost(dict(zip(steps, tup)), models, step_tokens))
+        (dict(zip(steps, tup)), est_combo_cost(dict(zip(steps, tup)), models, cost_tokens))
         for tup in itertools.product(*(survivors[s] for s in steps))
     ]
+    if not candidates and best_complete is not None:
+        candidates = [(best_complete[0], est_combo_cost(best_complete[0], models, cost_tokens))]
     candidates.sort(key=lambda item: (item[1], _combo_key(item[0], steps)))
 
     # Phase d: SUCCESSIVE HALVING
     eff_rungs = sorted({r for r in rungs if 0 < r < len(scenario_ids)} | {len(scenario_ids)})
     winner: tuple[dict[str, str], EvalResult, Decimal] | None = None
-    best_full: tuple[dict[str, str], EvalResult, Decimal] | None = None
-    best_any: tuple[dict[str, str], EvalResult, Decimal] | None = None
+    best_full_eval: tuple[dict[str, str], EvalResult, Decimal] | None = None
 
     for idx, (combo, c_est) in enumerate(candidates):
         if hit_eval_limit:
@@ -423,13 +526,10 @@ async def run_search(
                 res = eval_memo[mkey]
                 from_memo = True
             else:
-                res, c_est, skip_reason = await _reserve_and_eval("halving", combo, sids)
+                res, c_est, _ = await _reserve_and_eval("halving", combo, sids)
                 from_memo = False
                 if res is None:
                     break
-
-            if res.complete and (best_any is None or res.quality > best_any[1].quality):
-                best_any = (combo, res, c_est)
 
             if not res.complete:
                 if not from_memo:
@@ -438,8 +538,8 @@ async def run_search(
 
             is_full = rung_n == len(scenario_ids)
             if is_full:
-                if best_full is None or res.quality > best_full[1].quality:
-                    best_full = (combo, res, c_est)
+                if best_full_eval is None or res.quality > best_full_eval[1].quality:
+                    best_full_eval = (combo, res, c_est)
                 if res.quality >= min_quality:
                     rows.append(_make_row("halving", combo, res.n, c_est, "pass", ledger.spent, res))
                     winner = (combo, res, c_est)
@@ -447,43 +547,81 @@ async def run_search(
                     rows.append(_make_row("halving", combo, res.n, c_est, "below_bar", ledger.spent, res))
                 break
 
-            if res.quality < min_quality - 0.05:
+            full_floor = best_full_eval[1].quality if best_full_eval is not None else -1.0
+            # Advance through rungs if near min_quality bar OR at least as good as best completed full eval.
+            if res.quality < min_quality - 0.05 and res.quality < full_floor:
                 if not from_memo:
                     rows.append(_make_row("halving", combo, res.n, c_est, "halved", ledger.spent, res))
                 break
             elif not from_memo:
                 rows.append(_make_row("halving", combo, res.n, c_est, "continue", ledger.spent, res))
 
+    run_date = as_of_date or date.today()
     if winner is not None:
         chosen_combo, chosen_res, _ = winner
         final_status = "pass"
         final_quality = chosen_res.quality
-    else:
+        best_n = chosen_res.n
+        best_ci = (chosen_res.ci_low, chosen_res.ci_high)
+    elif best_complete is not None:
+        chosen_combo, chosen_res, _ = best_complete
         final_status = "infeasible"
-        if best_full is not None:
-            chosen_combo, chosen_res, _ = best_full
-            final_quality = chosen_res.quality
-        elif best_any is not None:
-            chosen_combo, chosen_res, _ = best_any
-            final_quality = chosen_res.quality
-        else:
-            chosen_combo = dict(base_combo)
-            final_quality = cal_res.quality if (cal_res is not None and cal_res.complete) else 0.0
+        final_quality = chosen_res.quality
+        best_n = chosen_res.n
+        best_ci = (chosen_res.ci_low, chosen_res.ci_high)
+    else:
+        # No complete positive-quality fitting result exists: leave selected.yaml UNCHANGED.
+        if csv_out_path is not None:
+            _write_optimize_csv(csv_out_path, rows)
+        return OptimizeResult(
+            status="infeasible",
+            chosen_combo={},
+            selected_chains={},
+            best_quality=0.0,
+            brute_force_evals=brute_force_evals,
+            scenarios_evaluated=scenarios_evaluated,
+            total_spent_usd=ledger.spent,
+            step_tokens=fit_tokens,
+            candidates=candidates,
+            rows=rows,
+            eligible_models=eligible,
+            dropped_tpm=dropped_tpm,
+            best_n=0,
+            best_ci=(0.0, 0.0),
+        )
 
     selected_chains: dict[str, list[str]] = {}
     for s in steps:
-        fallbacks = [
-            m
-            for m in sorted(
-                (mid for mid in (survivors[s] or list(models.keys())) if mid != chosen_combo[s]),
-                key=lambda mid: step_cost_usd(models[mid], *step_tokens[s]),
+        others = [mid for mid in eligible[s] if mid != chosen_combo[s]]
+        others.sort(
+            key=lambda mid: (
+                -screen_scores.get((s, mid), -1.0),
+                step_cost_usd(models[mid], *cost_tokens[s]),
+                mid,
             )
-        ]
-        selected_chains[s] = [chosen_combo[s], *fallbacks]
+        )
+        # Tail fallbacks: available models outside the searched set that still fit the step.
+        tail = sorted(
+            (
+                mid
+                for mid, cfg in (fallback_models or {}).items()
+                if mid not in models and model_fits_step(cfg, fit_tokens[s], limit_safety)
+            ),
+            key=lambda mid: (step_cost_usd(fallback_models[mid], *cost_tokens[s]), mid),
+        )
+        selected_chains[s] = [chosen_combo[s], *others, *tail]
 
-    run_date = as_of_date or date.today()
     if selected_out_path is not None:
-        _write_selected_yaml(selected_out_path, selected_chains, min_quality, final_status, final_quality, run_date)
+        _write_selected_yaml(
+            selected_out_path,
+            selected_chains,
+            min_quality,
+            final_status,
+            final_quality,
+            best_n,
+            best_ci,
+            run_date,
+        )
     if csv_out_path is not None:
         _write_optimize_csv(csv_out_path, rows)
 
@@ -495,7 +633,11 @@ async def run_search(
         brute_force_evals=brute_force_evals,
         scenarios_evaluated=scenarios_evaluated,
         total_spent_usd=ledger.spent,
-        step_tokens=step_tokens,
+        step_tokens=fit_tokens,
         candidates=candidates,
         rows=rows,
+        eligible_models=eligible,
+        dropped_tpm=dropped_tpm,
+        best_n=best_n,
+        best_ci=best_ci,
     )

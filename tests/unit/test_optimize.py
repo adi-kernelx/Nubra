@@ -398,3 +398,174 @@ async def test_search_max_evals_stops_with_skipped_limit(tmp_path: Path) -> None
 
     assert res.scenarios_evaluated <= 16  # stopped starting new evals once >= 10
     assert any(r["status"] == "skipped_limit" for r in res.rows)
+
+
+@pytest.mark.asyncio
+async def test_draft_ineligible_models_excluded_and_never_baseline(tmp_path: Path) -> None:
+    models = {
+        "small-8k": _make_model("small-8k", "0.10", "0.20", tpm=8000),
+        "big-250k": _make_model("big-250k", "0.30", "0.60", tpm=250_000),
+    }
+    scenarios = _scenarios(8)
+    step_toks = {
+        "analyze": (1500.0, 1000.0),
+        "draft": (5800.0, 1800.0),  # 7600 > 8000*0.9=7200 -> small-8k ineligible for draft
+        "verify": (1800.0, 1200.0),
+    }
+    sel_in = tmp_path / "selected_in.yaml"
+    sel_in.write_text(
+        yaml.safe_dump({"analyze": ["small-8k"], "draft": ["small-8k", "big-250k"], "verify": ["small-8k"]}),
+        encoding="utf-8",
+    )
+    seen_drafts: list[str] = []
+
+    def fake_eval(combo: dict[str, str], sids: list[str], cap: Decimal) -> EvalResult:
+        _ = cap
+        seen_drafts.append(combo["draft"])
+        return EvalResult(0.85, 0.80, 0.90, 0.01, 0.002, 100.0, 200.0, len(sids), True)
+
+    sel_out = tmp_path / "selected_out.yaml"
+    res = await run_search(
+        models=models,
+        scenarios=scenarios,
+        min_quality=0.80,
+        budget_usd=Decimal("5.0"),
+        evaluate=fake_eval,
+        selected_in_path=sel_in,
+        selected_out_path=sel_out,
+        csv_out_path=tmp_path / "opt.csv",
+        step_tokens=step_toks,
+        screen_n=4,
+        rungs=[4, 8],
+    )
+
+    assert res.status == "pass"
+    assert all(d == "big-250k" for d in seen_drafts)
+    assert res.chosen_combo["draft"] == "big-250k"
+    assert res.selected_chains["draft"] == ["big-250k"]  # fallback chain contains ONLY fitting models!
+    assert any(r["status"] == "skipped_tpm" and r["draft"] == "small-8k" for r in res.rows)
+
+
+@pytest.mark.asyncio
+async def test_incomplete_baseline_rescreens_against_best_complete_and_advances(tmp_path: Path) -> None:
+    models = {
+        "m_bad": _make_model("m_bad", "0.10", "0.20", tpm=100_000),
+        "m_good": _make_model("m_good", "0.20", "0.40", tpm=100_000),
+        "m_fast": _make_model("m_fast", "0.15", "0.30", tpm=100_000),
+    }
+    scenarios = _scenarios(12)
+
+    def fake_eval(combo: dict[str, str], sids: list[str], cap: Decimal) -> EvalResult:
+        _ = cap
+        # Baseline draft=m_bad always incomplete!
+        if combo["draft"] == "m_bad":
+            return EvalResult(0.0, 0.0, 0.0, 0.0, 0.001, 100.0, 200.0, len(sids), False)
+        q = 0.84 if combo["analyze"] in ("m_good", "m_fast") else 0.65
+        return EvalResult(q, q - 0.04, q + 0.04, 0.02, 0.002, 100.0, 200.0, len(sids), True)
+
+    sel_out = tmp_path / "selected.yaml"
+    res = await run_search(
+        models=models,
+        scenarios=scenarios,
+        min_quality=0.80,
+        budget_usd=Decimal("5.0"),
+        evaluate=fake_eval,
+        baseline={"analyze": "m_bad", "draft": "m_bad", "verify": "m_bad"},
+        selected_in_path=None,
+        selected_out_path=sel_out,
+        csv_out_path=tmp_path / "opt.csv",
+        screen_n=4,
+        rungs=[4, 8],
+    )
+
+    assert res.status == "pass"
+    assert res.chosen_combo["draft"] != "m_bad"
+    assert res.best_n == 12
+    assert any(r["phase"] == "halving" and r["n_scenarios"] == 12 and r["status"] == "pass" for r in res.rows)
+
+
+@pytest.mark.asyncio
+async def test_infeasible_picks_best_complete_prefers_largest_n_and_builds_fitting_fallbacks(tmp_path: Path) -> None:
+    models = {
+        "cheap-fit": _make_model("cheap-fit", "0.10", "0.20", tpm=100_000),
+        "mid-fit": _make_model("mid-fit", "0.50", "1.00", tpm=100_000),
+        "best-fit": _make_model("best-fit", "1.00", "2.00", tpm=100_000),
+        "no-draft-fit": _make_model("no-draft-fit", "0.05", "0.10", tpm=8000),
+    }
+    step_toks = {
+        "analyze": (1000.0, 1000.0),
+        "draft": (5800.0, 1800.0),  # no-draft-fit excluded from draft
+        "verify": (1000.0, 1200.0),
+    }
+    scenarios = _scenarios(12)
+
+    def fake_eval(combo: dict[str, str], sids: list[str], cap: Decimal) -> EvalResult:
+        _ = cap
+        n = len(sids)
+        cpa = float(est_combo_cost(combo, models, step_toks))
+        # Complete scores stay below 0.80 bar: best-fit reaches 0.74 at n=12; mid-fit reaches 0.76 at n=4 then incomplete at n=8
+        if combo["draft"] == "mid-fit" and n > 4:
+            return EvalResult(0.40, 0.30, 0.50, 0.1, cpa, 100.0, 200.0, n, False)
+        q_map = {"cheap-fit": 0.68, "mid-fit": 0.76, "best-fit": 0.74}
+        q = q_map.get(combo["draft"], 0.68)
+        return EvalResult(q, q - 0.05, q + 0.05, 0.02, cpa, 100.0, 200.0, n, True)
+
+    sel_out = tmp_path / "selected.yaml"
+    res = await run_search(
+        models=models,
+        scenarios=scenarios,
+        min_quality=0.80,
+        budget_usd=Decimal("5.0"),
+        evaluate=fake_eval,
+        baseline={"analyze": "cheap-fit", "draft": "best-fit", "verify": "cheap-fit"},
+        selected_in_path=None,
+        selected_out_path=sel_out,
+        csv_out_path=tmp_path / "opt.csv",
+        step_tokens=step_toks,
+        screen_n=4,
+        rungs=[4, 8],
+    )
+
+    assert res.status == "infeasible"
+    assert res.best_n == 12
+    assert res.chosen_combo["draft"] == "best-fit"
+    assert res.best_quality == pytest.approx(0.74)
+    assert "no-draft-fit" not in res.selected_chains["draft"]
+    assert res.selected_chains["draft"][0] == "best-fit"
+    # Screen quality ordering on draft fallbacks: mid-fit (0.76) before cheap-fit (0.68)
+    assert res.selected_chains["draft"] == ["best-fit", "mid-fit", "cheap-fit"]
+    txt = sel_out.read_text(encoding="utf-8")
+    assert "# status: infeasible" in txt
+    assert "# n: 12" in txt
+    assert "# ci_95: [0.6900, 0.7900]" in txt
+
+
+@pytest.mark.asyncio
+async def test_no_complete_result_leaves_selected_yaml_untouched(tmp_path: Path) -> None:
+    models = _four_models()
+    scenarios = _scenarios(8)
+    sel_out = tmp_path / "selected.yaml"
+    original_content = "# existing good config\nanalyze:\n  - m1\ndraft:\n  - m2\nverify:\n  - m1\n"
+    sel_out.write_text(original_content, encoding="utf-8")
+
+    def always_incomplete(combo: dict[str, str], sids: list[str], cap: Decimal) -> EvalResult:
+        _ = (combo, cap)
+        return EvalResult(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, len(sids), False)
+
+    res = await run_search(
+        models=models,
+        scenarios=scenarios,
+        min_quality=0.80,
+        budget_usd=Decimal("5.0"),
+        evaluate=always_incomplete,
+        baseline={"analyze": "m1", "draft": "m1", "verify": "m1"},
+        selected_in_path=None,
+        selected_out_path=sel_out,
+        csv_out_path=tmp_path / "opt.csv",
+        screen_n=4,
+        rungs=[4],
+    )
+
+    assert res.status == "infeasible"
+    assert res.chosen_combo == {}
+    assert sel_out.read_text(encoding="utf-8") == original_content

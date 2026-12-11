@@ -1,27 +1,144 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import date
 from decimal import Decimal
+import logging
+import math
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import typer
 import yaml
 
 from planner.api.schemas import PipelineConfig
 from planner.api.state import build_app_state
-from planner.budget.ledger import Ledger
+from planner.budget.ledger import Ledger, estimate_input_tokens
 from planner.config import Settings
+from planner.corpus import load_corpus
 from planner.evaluation.runner import load_scenarios, run_eval
+from planner.llm.types import Message
 from planner.optimize.search import (
+    DEFAULT_STEP_TOKENS,
     STEPS,
     EvalResult,
     OptimizeResult,
     load_available_models,
+    model_fits_step,
+    order_representative_scenarios,
     run_search,
     step_cost_usd,
 )
 from planner.pipeline.stepcache import StepCache
+from planner.retrieval.retriever import Retriever
+
+logger = logging.getLogger(__name__)
+
+
+def measure_step_tokens(
+    scenarios_subset: list[dict[str, Any]],
+    pipe_cfg: PipelineConfig,
+    as_of_date: date,
+    prompts_dir: Path = Path("prompts"),
+    corpus_path: Path = Path("config/corpus.yaml"),
+    retriever: Retriever | None = None,
+) -> dict[str, tuple[float, float]]:
+    """Build analyze, draft, and verify prompts locally (no LLM calls) and return (p95_est_in, max_tokens)."""
+    if not scenarios_subset:
+        raise ValueError("Cannot measure step tokens from empty scenarios.")
+    prompts = {
+        name: (prompts_dir / f"{name}.md").read_text(encoding="utf-8")
+        for name in ("analyze", "draft", "verify")
+    }
+    corpus = load_corpus(corpus_path)
+    ret = retriever or Retriever(corpus_path=corpus_path)
+
+    in_counts: dict[str, list[int]] = {"analyze": [], "draft": [], "verify": []}
+    for sc in scenarios_subset:
+        raw_text = str(sc["scenario"]).replace("<scenario>", "").replace("</scenario>", "")
+        p_an = prompts["analyze"].replace("{scenario}", raw_text)
+        in_counts["analyze"].append(estimate_input_tokens([Message(role="user", content=p_an)]))
+
+        standin_queries = [
+            raw_text,
+            "SEBI NSE algorithmic trading API static IP two factor authentication",
+            "Research Analyst stock broker algo provider registration compliance",
+            "exchange circular operational modalities risk management audit trail",
+        ]
+        scored = ret.search(standin_queries, as_of_date, final_k=pipe_cfg.context_max_chunks)
+        context_str = "\n\n".join(
+            f"[C{idx}] {item.chunk.document} | p.{item.chunk.page} | §{item.chunk.section_path} | "
+            f"{corpus[item.chunk.doc_id].status} | {corpus[item.chunk.doc_id].date.isoformat()}\n{item.chunk.text}"
+            for idx, item in enumerate(scored, start=1)
+        )
+        standin_activities = (
+            "Actor: Stockbroker / Algo Provider / Research Analyst\n"
+            "Activities:\n"
+            "- Operate trading API or algorithmic execution workflow\n"
+            "- Comply with static IP, authentication, and registration requirements\n"
+            "- Maintain required risk checks, approvals, and audit trails"
+        )
+        p_dr = (
+            prompts["draft"]
+            .replace("{activities}", standin_activities)
+            .replace("{context}", context_str)
+            .replace("{scenario}", raw_text)
+        )
+        in_counts["draft"].append(estimate_input_tokens([Message(role="user", content=p_dr)]))
+
+        pairs = [
+            f'{idx}. Claim: "Comply with regulatory obligation {idx}" | Quote: "{" ".join(item.chunk.text.split()[:22])}"'
+            for idx, item in enumerate(scored[:6], start=1)
+        ]
+        if not pairs:
+            pairs = ['1. Claim: "Comply with framework obligations" | Quote: "Brokers must follow circular rules."']
+        p_vf = prompts["verify"].replace("{pairs}", "\n".join(pairs))
+        in_counts["verify"].append(estimate_input_tokens([Message(role="user", content=p_vf)]))
+
+    step_max = {
+        "analyze": float(pipe_cfg.steps.analyze.max_tokens),
+        "draft": float(pipe_cfg.steps.draft.max_tokens),
+        "verify": float(pipe_cfg.steps.verify.max_tokens),
+    }
+    return {
+        s: (float(math.ceil(float(np.percentile(in_counts[s], 95)))), step_max[s])
+        for s in STEPS
+    }
+
+
+def _print_measured_and_eligibility(
+    step_tokens: dict[str, tuple[float, float]],
+    models: dict[str, Any],
+    limit_safety: float,
+    print_dropped: bool = False,
+) -> None:
+    typer.echo("Measured step token sizes (p95 est_in + max_tokens from pipeline.yaml) and eligible models:")
+    for step in STEPS:
+        in_t, max_out = step_tokens[step]
+        total_tok = math.ceil(in_t + max_out)
+        elig_str = [
+            f"{mid}(${float(step_cost_usd(cfg, in_t, max_out)):.5f})"
+            for mid, cfg in models.items()
+            if model_fits_step(cfg, (in_t, max_out), limit_safety)
+        ]
+        typer.echo(
+            f"  {step:8s}: est_in_p95={in_t:.0f}, max_tokens={max_out:.0f}, total={total_tok} | "
+            f"eligible={', '.join(elig_str) or 'NONE'}"
+        )
+    if print_dropped:
+        dropped_msgs = []
+        for step in STEPS:
+            in_t, max_out = step_tokens[step]
+            total_tok = math.ceil(in_t + max_out)
+            for mid, cfg in models.items():
+                if not model_fits_step(cfg, (in_t, max_out), limit_safety):
+                    cap = max(1, math.floor(cfg.limits.tokens_per_minute * limit_safety))
+                    dropped_msgs.append(f"  dropped ({step}, {mid}): tpm_infeasible ({total_tok} > tpm*safety={cap})")
+        if dropped_msgs:
+            typer.echo("Dropped (step, model) pairs:")
+            for line in dropped_msgs:
+                typer.echo(line)
 
 
 def _print_dry_run_plan(
@@ -38,25 +155,14 @@ def _print_dry_run_plan(
     typer.echo(
         f"=== Optimization Plan (DRY RUN) | split scenarios={scenarios_count} | min_quality={min_quality:.2f} | budget=${budget_usd:.2f} ==="
     )
-    typer.echo("Calibration priors (in_tok, out_tok) and eligible models (tpm * safety):")
-    eligible_counts: dict[str, int] = {}
-    eligible_lists: dict[str, list[str]] = {}
-    for step in STEPS:
-        in_t, out_t = result.step_tokens[step]
-        elig_ids = [
-            mid
-            for mid, cfg in models.items()
-            if (in_t + out_t) <= (cfg.limits.tokens_per_minute * limit_safety)
-        ]
-        eligible_lists[step] = elig_ids
-        eligible_counts[step] = len(elig_ids)
-        elig_str = [
-            f"{mid}(${float(step_cost_usd(cfg, in_t, out_t)):.5f})"
-            for mid, cfg in models.items()
-            if mid in elig_ids
-        ]
-        typer.echo(f"  {step:8s}: in={in_t:.0f}, out={out_t:.0f} | eligible={', '.join(elig_str) or 'none'}")
+    _print_measured_and_eligibility(result.step_tokens, models, limit_safety, print_dropped=True)
 
+    missing_steps = [s for s in STEPS if not result.eligible_models.get(s)]
+    if missing_steps:
+        return
+
+    eligible_lists = result.eligible_models
+    eligible_counts = {s: len(eligible_lists[s]) for s in STEPS}
     typer.echo(f"Baseline: {result.chosen_combo}")
     eff_rungs = sorted({r for r in rungs if 0 < r < scenarios_count} | {scenarios_count})
     first_rung = eff_rungs[0]
@@ -69,7 +175,9 @@ def _print_dry_run_plan(
     typer.echo(
         f"Brute-force upper bound: {result.brute_force_evals} scenario evaluations ({len(models)}^3 x {scenarios_count})"
     )
-    typer.echo(f"Call estimate ({calls_per_eval} LLM calls/scenario = {len(STEPS)} steps + 1 judge, screen={screen_unique}x{eff_screen_n}={screen_evals}, first_rung={first_rung}):")
+    typer.echo(
+        f"Call estimate ({calls_per_eval} LLM calls/scenario = {len(STEPS)} steps + 1 judge, screen={screen_unique}x{eff_screen_n}={screen_evals}, first_rung={first_rung}):"
+    )
     typer.echo(
         f"  Worst case (screen + all {len(result.candidates)} candidates at rung {first_rung}): "
         f"{worst_scens} scenarios = {worst_scens * calls_per_eval} LLM calls"
@@ -79,7 +187,6 @@ def _print_dry_run_plan(
         f"{exp_scens} scenarios = {exp_scens * calls_per_eval} LLM calls"
     )
 
-    # Estimate per-model worst-case & expected calls vs requests_per_day
     screen_model_hits: Counter[str] = Counter()
     seen_screen: set[tuple[str, ...]] = set()
     for s in STEPS:
@@ -160,13 +267,25 @@ async def run_optimize_cli(
 ) -> OptimizeResult:
     """Execute constrained search (or dry-run plan output) from config and scenarios files."""
     settings = Settings()
-    models = _filter_models(load_available_models(Path(settings.MODELS_CONFIG)), models_filter)
+    all_models = load_available_models(Path(settings.MODELS_CONFIG))
+    models = _filter_models(all_models, models_filter)
     scenarios = load_scenarios(eval_file, split=split)
     raw_pipeline = yaml.safe_load(pipeline_path.read_text(encoding="utf-8"))
     pipe_cfg = PipelineConfig.model_validate(raw_pipeline)
     limit_safety = float(raw_pipeline.get("reliability", {}).get("limit_safety", 0.9))
     eff_rungs = rungs if rungs is not None else [6, 12]
     primary_judge = pipe_cfg.eval.judge_chain[0] if (pipe_cfg.eval and pipe_cfg.eval.judge_chain) else None
+
+    ordered_ids = order_representative_scenarios(scenarios, seed=seed)
+    by_id = {sc["id"]: sc for sc in scenarios}
+    first_screen = [by_id[sid] for sid in ordered_ids[: min(screen_n, len(ordered_ids))]]
+
+    retriever = Retriever()
+    try:
+        measured_tokens = measure_step_tokens(first_screen, pipe_cfg, settings.AS_OF_DATE, retriever=retriever)
+    except Exception as exc:
+        logger.warning("Falling back to DEFAULT_STEP_TOKENS; failed to build real prompts: %s", exc)
+        measured_tokens = dict(DEFAULT_STEP_TOKENS)
 
     if dry_run:
         async def _unused_eval(combo: dict[str, str], sids: list[str], budget_cap_usd: Decimal) -> EvalResult:
@@ -189,6 +308,7 @@ async def run_optimize_cli(
             screen_n=screen_n,
             rungs=eff_rungs,
             max_evals=max_evals,
+            step_tokens=measured_tokens,
         )
         _print_dry_run_plan(
             res,
@@ -201,16 +321,26 @@ async def run_optimize_cli(
             eff_rungs,
             primary_judge,
         )
+        missing_steps = [s for s in STEPS if not res.eligible_models.get(s)]
+        if missing_steps:
+            typer.echo(f"INFEASIBLE: no eligible models fit TPM limits for step(s): {', '.join(missing_steps)}.", err=True)
+            raise typer.Exit(code=2)
         return res
+
+    _print_measured_and_eligibility(measured_tokens, models, limit_safety, print_dropped=True)
+    missing_steps = [s for s in STEPS if not any(model_fits_step(cfg, measured_tokens[s], limit_safety) for cfg in models.values())]
+    if missing_steps:
+        typer.echo(f"INFEASIBLE: no eligible models fit TPM limits for step(s): {', '.join(missing_steps)}.", err=True)
+        raise typer.Exit(code=2)
 
     state = build_app_state(
         settings=settings,
         pipeline_path=pipeline_path,
         selected_path=selected_path,
-        warm_retriever=True,
+        warm_retriever=False,
     )
+    state.retriever = retriever
     step_cache = StepCache()
-    by_id = {sc["id"]: sc for sc in scenarios}
     judge_est = Decimal("0")
     if pipe_cfg.eval:
         for jm in pipe_cfg.eval.judge_chain:
@@ -277,6 +407,8 @@ async def run_optimize_cli(
             screen_n=screen_n,
             rungs=eff_rungs,
             max_evals=max_evals,
+            step_tokens=measured_tokens,
+            fallback_models=all_models,
         )
     finally:
         await state.pool.aclose()
@@ -286,9 +418,15 @@ async def run_optimize_cli(
         f"| total_spent=${float(res.total_spent_usd):.6f} | status={res.status} | chosen={res.chosen_combo}"
     )
     if res.status == "infeasible":
-        typer.echo(
-            f"INFEASIBLE: highest complete quality {res.best_quality:.4f} is below min_quality {min_quality:.2f}.",
-            err=True,
-        )
+        if res.best_quality <= 0.0 or not res.chosen_combo:
+            typer.echo(
+                f"INFEASIBLE: no complete positive-quality result obtained; {selected_path} left unchanged.",
+                err=True,
+            )
+        else:
+            typer.echo(
+                f"INFEASIBLE: highest complete quality {res.best_quality:.4f} (n={res.best_n}) is below min_quality {min_quality:.2f}.",
+                err=True,
+            )
         raise typer.Exit(code=2)
     return res
