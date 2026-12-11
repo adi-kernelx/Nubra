@@ -1,0 +1,50 @@
+services:
+  planner:
+    build: .
+    image: nubra-planner:latest
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
+  mock-llm:
+    image: nubra-planner:latest
+    profiles: ["chaos"]
+    ports:
+      - "9000:9000"
+      - "8001:8000"
+    environment:
+      MOCK_LIMITS: '{"key-fast":[60,60000],"key-strong":[30,40000],"key-claude":[30,40000]}'
+    volumes:
+      - ./tools:/app/tools:ro
+    command: ["uvicorn", "tools.mock_llm.server:app", "--host", "0.0.0.0", "--port", "9000", "--log-level", "warning"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/stats', timeout=2).read()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  planner-mock:
+    image: nubra-planner:latest
+    profiles: ["chaos"]
+    network_mode: "service:mock-llm"
+    depends_on:
+      mock-llm:
+        condition: service_healthy
+    environment:
+      MODELS_CONFIG: config/models.mock.yaml
+      SELECTED_CONFIG: config/selected.mock.yaml
+      PIPELINE_CONFIG: config/pipeline.yaml
+      MOCK_KEY_FAST: key-fast
+      MOCK_KEY_STRONG: key-strong
+      MOCK_KEY_CLAUDE: key-claude
+      TOTAL_BUDGET_USD: "50"
+      DEFAULT_MAX_COST_USD: "0.05"
+      REQUEST_TIMEOUT_S: "90"
+    volumes:
+      - ./config:/app/config:ro
+    command: ["planner", "serve"]

@@ -1,0 +1,14 @@
+.env
+.venv
+.git
+reports/_load_logs
+__pycache__
+*.pyc
+*.egg-info
+.pytest_cache
+client/
+tests/
+data/cache/
+data/ocr/
+Compliance Planner - Documents/
+AI Engineer Intern Assignment (1).pdf

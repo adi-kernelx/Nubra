@@ -5,12 +5,8 @@ from dotenv import load_dotenv
 import typer
 import uvicorn
 
-from planner.evaluation.runner import run_eval
-from planner.ingest.run import run_ingest
-from planner.optimize.run import run_optimize_cli
-from planner.retrieval.evaluate import run_retrieval_eval
-
 app = typer.Typer(help="Compliance Planner CLI.")
+run_optimize_cli = None
 
 
 @app.command()
@@ -23,6 +19,8 @@ def serve() -> None:
 @app.command()
 def ingest() -> None:
     """Ingest all corpus documents into chunks and report."""
+    from planner.ingest.run import run_ingest
+
     chunks, report = run_ingest()
     typer.echo(f"Ingested {len(chunks)} chunks across {len(report)} documents.")
 
@@ -30,6 +28,8 @@ def ingest() -> None:
 @app.command(name="retrieval-eval")
 def retrieval_eval() -> None:
     """Evaluate retrieval configs on eval/retrieval_gold.jsonl."""
+    from planner.retrieval.evaluate import run_retrieval_eval
+
     run_retrieval_eval()
 
 
@@ -59,10 +59,14 @@ def optimize(
     seed: int = typer.Option(7, "--seed", help="Random seed for representative scenario ordering"),
 ) -> None:
     """Run constrained model optimization."""
+    fn = run_optimize_cli
+    if fn is None:
+        from planner.optimize.run import run_optimize_cli as fn
+
     load_dotenv(".env")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     asyncio.run(
-        run_optimize_cli(
+        fn(
             eval_file=eval_file,
             min_quality=min_quality,
             budget_usd=budget_usd,
@@ -85,6 +89,8 @@ def eval_cmd(
     concurrency: int = typer.Option(2, "--concurrency", min=1, help="Max concurrent scenarios"),
 ) -> None:
     """Run evaluation."""
+    from planner.evaluation.runner import run_eval
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     asyncio.run(run_eval(scenarios_path=eval_file, split=split, concurrency=concurrency))
 
@@ -102,10 +108,14 @@ def _optimize_cli(
     max_evals: int | None = typer.Option(None, "--max-evals", min=1, help="Stop starting new evals after N scenarios"),
     seed: int = typer.Option(7, "--seed", help="Random seed for representative scenario ordering"),
 ) -> None:
+    fn = run_optimize_cli
+    if fn is None:
+        from planner.optimize.run import run_optimize_cli as fn
+
     load_dotenv(".env")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     asyncio.run(
-        run_optimize_cli(
+        fn(
             eval_file=eval_file,
             min_quality=min_quality,
             budget_usd=budget_usd,
@@ -130,6 +140,8 @@ def _eval_cli(
     split: str = typer.Option("all", "--split", help="Split: all|dev|holdout"),
     concurrency: int = typer.Option(2, "--concurrency", min=1, help="Max concurrent scenarios"),
 ) -> None:
+    from planner.evaluation.runner import run_eval
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     asyncio.run(run_eval(scenarios_path=eval_file, split=split, concurrency=concurrency))
 
