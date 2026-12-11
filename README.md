@@ -12,6 +12,7 @@ Citation-grounded SEBI and NSE algorithmic trading & Research Analyst compliance
 - [Client Package](#client-package)
 - [Load Testing and Chaos Profile](#load-testing-and-chaos-profile)
 - [Tests](#tests)
+- [Results and Write-up](#results-and-write-up)
 - [Known Limitations](#known-limitations)
 
 ## What It Does
@@ -188,8 +189,12 @@ pytest -q
 pytest -q client/tests -c client/pyproject.toml
 ```
 
+## Results and Write-up
+
+The 2-page write-up is in [`docs/writeup.pdf`](docs/writeup.pdf). Key reports: `reports/retrieval_eval.csv` (hybrid + rerank R@12 1.00), `reports/optimize.csv` (model search), `reports/load_test.md` (25-50 concurrent requests, provider faults, budget caps).
+
 ## Known Limitations
 
-- **Free-tier quotas**: Development testing runs against strict provider free-tier RPM/TPM/RPD limits (`config/models.yaml`), which limits end-to-end eval quality under concurrency and can exhaust daily quotas during large sweeps (`reports/eval_summary.csv`: `dev` split reached `0.6295` mean quality over 14 judged scenarios with `4` `judge_failed` and `0.0175` micro hallucination rate).
+- **Free-tier quotas**: Runs use provider free tiers (`config/models.yaml`). The draft prompt (~8,970 tokens incl. max output) exceeds the Groq free-tier 8k TPM, so only Gemini flash-lite can draft. The optimizer's best config reached quality `0.614` (95% CI 0.51-0.70, n=18 dev, hallucination 6.6%, $0.0034/answer) and reports `infeasible` against the 0.8 bar (`reports/optimize.csv`, `config/selected.yaml`).
 - **CPU rerank load-shedding**: Cross-encoder reranking (`Xenova/ms-marco-MiniLM-L-6-v2`) is bounded by `rerank_max_concurrency: 2` and sheds requests waiting longer than `rerank_max_wait_ms: 3000` back to fused RRF order (`rerank_shed`: 21/25 at 25 concurrent, 44/50 at 50 concurrent) to preserve request latency under `REQUEST_TIMEOUT_S`.
 - **Single-model fixed judge**: `pipeline.yaml` pins `eval.judge_chain: [groq-gpt-oss-120b]` with no fallback so evaluation scoring stays comparable across runs, meaning rate-limit failures on the judge mark scenarios `judge_failed` rather than switching judges.

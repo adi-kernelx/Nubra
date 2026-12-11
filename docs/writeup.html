@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compliance Planner - Write-up</title>
+<style>
+  @page { size: A4; margin: 11mm 13mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 8.5pt; line-height: 1.3; color: #111; margin: 0; }
+  h1 { font-size: 13pt; margin: 0 0 1px; }
+  .sub { color: #444; font-size: 8.2pt; margin-bottom: 5px; }
+  h2 { font-size: 9.6pt; margin: 7px 0 2px; border-bottom: 1px solid #999; padding-bottom: 1px; }
+  p { margin: 2px 0 3px; }
+  ul { margin: 1px 0 3px; padding-left: 14px; }
+  li { margin: 0 0 1px; }
+  table { border-collapse: collapse; width: 100%; margin: 3px 0 4px; font-size: 7.9pt; }
+  th, td { border: 1px solid #bbb; padding: 1px 4px; text-align: left; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  code { font-family: Consolas, monospace; font-size: 7.9pt; }
+  .pb { page-break-before: always; }
+  b { font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>Compliance Planner: write-up</h1>
+<div class="sub">Aditya Gupta · Repository: github.com/adi-kernelx/Nubra · All numbers below come from files in <code>reports/</code>.</div>
+
+<h2>1. Pipeline steps and why; how documents are prepared and found</h2>
+<p><b>Request flow</b> (<code>POST /v1/plan</code>): <b>analyze → retrieve → draft → ground → oqcheck → verify</b>.</p>
+<ul>
+<li><b>analyze</b> (small model): splits the scenario into separate activities and search queries, so one broad question gets retrieval for each part.</li>
+<li><b>retrieve</b> (local, no LLM): BM25 + dense embeddings (bge-small), merged with reciprocal rank fusion. Then three filters, in order:
+  <ul>
+  <li>drop documents not in force on <code>AS_OF_DATE</code>, using dates, <i>supersedes</i> and <i>amends</i> from <code>config/corpus.yaml</code>;</li>
+  <li>pull in the amending document when an amended one is hit (Doc 08 amends 05/06; Doc 02 amends 01);</li>
+  <li>cross-encoder rerank, plus per-activity slots so every activity keeps some context.</li>
+  </ul>
+  <b>"The rule currently in force wins" is enforced here, in code</b>, not left to the model.</li>
+<li><b>draft</b>: the model sees numbered chunks <code>[C1..C12]</code> and must cite chunk ids plus a quote. It never writes document names or page numbers, so it cannot invent a citation.</li>
+<li><b>ground</b> (code): maps each chunk id to its document and page. A quote is accepted if it is an exact substring of the source, or a fuzzy match ≥ 92 that is then snapped to the exact source text. Unverifiable quotes, unknown ids and inactive documents are dropped.</li>
+<li><b>oqcheck</b>: re-checks each open question against retrieval, and drops it if the documents actually answer it (see section 4).</li>
+<li><b>verify</b>: a second model checks each claim against its quote. If verify fails, the answer is still returned; the step is reported as <code>skipped</code>.</li>
+</ul>
+<p><b>Document preparation</b> (<code>planner ingest</code>):</p>
+<ul>
+<li>PyMuPDF extraction, page by page.</li>
+<li><b>OCR</b>: RapidOCR replaces a page when OCR finds more than 1.1× the extracted words. This mattered for Doc 03, whose text layer is incomplete.</li>
+<li><b>Redlines</b> (Doc 16): detected per character. A thin line through the middle of a character marks deleted text, which is removed; an underline marks inserted text, which is kept.</li>
+<li>Doc 06/07 are converted to PDF with LibreOffice, so their citations have real page numbers.</li>
+<li>Repeated boilerplate is removed, and pages are chunked into 1,510 chunks.</li>
+</ul>
+<p><b>Retrieval accuracy</b> (20 labelled queries, <code>reports/retrieval_eval.csv</code>):</p>
+<ul>
+<li>BM25: R@12 0.90, MRR 0.50;</li>
+<li>hybrid: 0.95 / 0.51;</li>
+<li>hybrid + rerank: <b>1.00 / 0.64</b>.</li>
+</ul>
+
+<h2>2. How the model search works, and its results</h2>
+<p><code>planner optimize</code> picks one model per step: 4 models × 3 steps = 64 combinations, so trying all of them on 18 dev scenarios would take 1,152 evaluations. The search:</p>
+<ul>
+<li><b>Measures prompt sizes locally, with no LLM calls.</b> It builds the real prompts and counts tokens with the same estimator the rate limiter uses. Any (step, model) pair whose prompt plus max output exceeds the model's tokens-per-minute cap × 0.9 is ineligible. The draft prompt is 7,170 + 1,800 = 8,970 tokens, more than the Groq free tier's 7,200, so only Gemini flash-lite can draft. Gemini flash fits, but its free tier allows 20 requests per day.</li>
+<li><b>Calibrates</b> a baseline.</li>
+<li><b>Screens</b> one step at a time on 4 representative scenarios, keeping the other steps at baseline.</li>
+<li>Runs <b>successive halving</b> (4 → 8 → 18 scenarios) over the surviving candidates, cheapest estimate first, and stops once a passing candidate is found.</li>
+<li><b>Never overspends.</b> Each evaluation reserves its projected cost against the <code>--budget-usd</code> ledger first, and is skipped if it doesn't fit.</li>
+</ul>
+<p>Re-running with a different <code>models.yaml</code> needs no code change. Quality is scored by a fixed judge (gpt-oss-120b, no fallback):</p>
+<ul>
+<li><b>Accuracy</b> = 0.4 · key-point recall + 0.2 · citation recall (page-level; equivalent pages and amending documents count) + 0.2 · category correctness (plan / not allowed / open question) + 0.2 · (1 − hallucination).</li>
+<li><b>Hallucination</b> = claims whose citation is missing or does not support them, divided by all claims.</li>
+</ul>
+<p>The run evaluated 88 scenarios (vs 1,152 for every combination) and spent $0.29 of the $5 budget (<code>reports/optimize.csv</code>):</p>
+<table>
+<tr><th>Phase</th><th>analyze / draft / verify</th><th>n</th><th>Quality [95% CI]</th><th>Halluc.</th><th>$/answer</th><th>p50 / p95 s</th><th>Status</th></tr>
+<tr><td>screen</td><td>20b, 120b or qwen as <b>draft</b></td><td class="n">0</td><td>-</td><td>-</td><td>-</td><td>-</td><td>skipped (TPM)</td></tr>
+<tr><td>calibrate</td><td>20b / flash-lite / 20b</td><td class="n">4</td><td>0.700 [0.60, 0.80]</td><td class="n">16.7%</td><td class="n">0.0028</td><td class="n">8.2 / 9.2</td><td>baseline</td></tr>
+<tr><td>screen</td><td>120b / flash-lite / 20b</td><td class="n">4</td><td>0.722 [0.62, 0.83]</td><td class="n">0%</td><td class="n">0.0023</td><td class="n">10.5 / 76.1</td><td>incomplete</td></tr>
+<tr><td>screen</td><td>20b / flash-lite / qwen</td><td class="n">4</td><td>0.778 [0.67, 0.84]</td><td class="n">25%</td><td class="n">0.0034</td><td class="n">11.7 / 65.9</td><td>incomplete</td></tr>
+<tr><td>screen</td><td>20b / flash-lite / flash-lite</td><td class="n">4</td><td>0.700 [0.60, 0.80]</td><td class="n">20%</td><td class="n">0.0031</td><td class="n">16.2 / 22.1</td><td>survived</td></tr>
+<tr><td>halving</td><td>20b / flash-lite / 120b</td><td class="n">18</td><td>0.597 [0.50, 0.68]</td><td class="n">6.7%</td><td class="n">0.0032</td><td class="n">9.5 / 59.0</td><td>below bar</td></tr>
+<tr><td>halving</td><td><b>20b / flash-lite / flash-lite</b></td><td class="n">18</td><td><b>0.614 [0.51, 0.70]</b></td><td class="n">6.6%</td><td class="n">0.0034</td><td class="n">5.3 / 14.9</td><td><b>chosen</b></td></tr>
+</table>
+<p><b>Result: infeasible at 0.8.</b> The command exits with code 2 and writes the best complete config, together with its quality and CI. It never writes a 0-quality or non-fitting config. "Incomplete" means at least one scenario failed, from Gemini 503s or a per-evaluation budget that left no room for worst-case reservations (fixed). Key-point recall is the weak part of the score; citation category and grounding are strong. The 0.8 bar is set by the free-tier draft model, not by the search.</p>
+
+<h2>3. Cost per answer before and after</h2>
+<ul>
+<li><b>Before</b>: hand-picked config, drafting on gemini-flash ($1.50 / $9.00 per M tokens). <b>About $0.028 per answer worst case</b>, which is the full prompt plus max output at list prices.</li>
+<li><b>After</b>: the chosen config costs <b>$0.010 worst case, and $0.0034 measured</b> on 18 scenarios. That is <b>2.7× lower</b> worst case.</li>
+</ul>
+<p>What drove the change:</p>
+<ul>
+<li>moving the draft step, about 85% of the tokens, to flash-lite ($0.30 / $2.50);</li>
+<li>putting analyze on the cheapest model that scored as well (gpt-oss-20b, $0.17 / $0.36);</li>
+<li>doing retrieval, rerank and grounding locally, at no LLM cost.</li>
+</ul>
+<p>Costs are accounted at the providers' list prices; the runs themselves used free tiers. Accounting uses Decimal and two-phase reservation, so no request can push spend past its cap.</p>
+
+<h2>4. One wrong answer, how it was caught, what changed</h2>
+<p><b>The wrong answer.</b> For a retail-algo scenario, the system listed this open question: <i>"the order-per-second threshold above which an algo must be registered is not specified."</i> That was wrong: Doc 03 (pp. 3, 5) and Doc 11 (pp. 42–43) both state <b>10 orders per second</b>.</p>
+<p><b>How it was caught.</b> I found it while reviewing eval answers against the gold key points. Reading the retrieved chunks showed the threshold was in context but spread across chunks, and the draft model had moved it into "open questions".</p>
+<p><b>What changed:</b></p>
+<ul>
+<li>A new <b>oqcheck</b> step re-retrieves for each open question and asks whether the active documents answer it. If they do, the question is removed; the drafted plan steps keep the cited answer.</li>
+<li>The verify prompt was fixed so that "NOT ALLOWED" claims are checked with the right polarity.</li>
+<li>Verify now returns one result for every claim; a missing result no longer silently drops a claim.</li>
+</ul>
+<p>Separately, grounding refuses any quote that isn't in the source text. Hallucination on the chosen config is 6.6%, judged on claims rather than quotes.</p>
+
+<h2>5. What broke under parallel load or provider failure, and the fixes</h2>
+<p>Seven scenarios were run against a local mock provider with real rate limits and injected faults (<code>reports/load_test.md</code>). Across all of them:</p>
+<ul>
+<li><b>0 rate-limit violations</b> at the provider, and <b>0 unexpected 5xx</b>;</li>
+<li>every rejection was a typed error;</li>
+<li>Σ <code>X-Cost-USD</code> over all responses, errors included, <b>equalled the ledger to the last digit</b>, and reserved = 0 afterwards.</li>
+</ul>
+<table>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>A: 25 concurrent</td><td>25 × 200</td></tr>
+<tr><td>B: 50 concurrent</td><td>33 × 200, 17 × 429 (capacity is 108 req/min against ≈200 calls needed)</td></tr>
+<tr><td>C: 30% provider 500s</td><td>24 × 200, absorbed by retry and fallback</td></tr>
+<tr><td>D: provider down (100% 500)</td><td>breaker OPEN, 21 × 200 via fallback</td></tr>
+<tr><td>E: provider hangs 120 s</td><td>cut off at the 5 s timeout, 20 × 200</td></tr>
+<tr><td>F: tiny global budget</td><td>5 × 200, 20 × 402; spent ≤ total</td></tr>
+<tr><td>G: admission limit 10</td><td>10 × 200, 30 × 429 overloaded</td></tr>
+</table>
+<p>What broke, and how each was fixed:</p>
+<ul>
+<li><b>Retrieval queued on the CPU.</b> At 25 concurrent requests, retrieve took 25 s p50 and 43 s p95. Fixed with batched query embeddings, 2 ONNX threads per model, and rerank <i>shedding</i>: if a request waits more than 3 s for the reranker, it uses the fused order (counted in <code>/v1/status</code>). Result: <b>3.3 s p50 / 7.8 s p95</b>. The cost is lower ranking quality for shed requests.</li>
+<li><b>Failed requests' spend was invisible.</b> A request rejected with 402/429 after its analyze step had already spent money, but error bodies carried no usage. Every response now carries cost and token headers.</li>
+<li><b>One 504 came back at 92.7 s</b> against a 90 s deadline. The orchestrator now runs under <code>asyncio.timeout</code>.</li>
+<li><b>One rate-limit violation at 50 concurrent</b>, caused by clock skew between the client's sliding window and the provider's. Window entries are now re-stamped at completion.</li>
+<li><b>Earlier bugs:</b>
+  <ul>
+  <li>retries bypassed the limiter and budget;</li>
+  <li>a half-open circuit-breaker probe could get stuck;</li>
+  <li>a verify failure failed the whole request (now degrades);</li>
+  <li>a single-model draft chain had no fallback during Gemini 503s. The optimizer now appends every model that fits as a fallback.</li>
+  </ul></li>
+</ul>
+<p>The gateway chain per model is <b>circuit breaker → sliding-window RPM/TPM limiter → budget reservation → retry (full jitter, Retry-After) → timeout → adapter</b>, with a fallback router per step. Raw HTTP adapters cover OpenAI-compatible and Anthropic Messages APIs, so swapping models is a config change.</p>
+
+<h2>6. What I would do with another week</h2>
+<ul>
+<li><b>Raise key-point recall.</b> Fit a stronger draft model under the token cap: compress the context to cited spans only, or try 8 chunks instead of 12 so gpt-oss-120b can draft. Then re-run the search, including a paid tier for one step.</li>
+<li><b>Better eval labels.</b> Get the 24 scenarios reviewed by a compliance expert, grow the set to 60+, and measure judge agreement against human grades.</li>
+<li><b>Scale out.</b> Move the limiter and ledger to Redis so several API workers share limits and budget. Run retrieval as a separate worker pool (or on a GPU) so rerank never needs to be shed.</li>
+<li><b>Safer retries.</b> Idempotency keys on <code>/v1/plan</code>, so client retries never pay twice.</li>
+<li><b>Incremental ingestion</b>, with alerts when a new circular amends or supersedes an indexed one.</li>
+</ul>
+
+</body>
+</html>
