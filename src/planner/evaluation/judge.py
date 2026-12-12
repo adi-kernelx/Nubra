@@ -85,7 +85,11 @@ async def judge_scenario(
     assert eval_cfg is not None, "eval config must be defined in pipeline.yaml"
     judge_chain = [m for m in eval_cfg.judge_chain if m in state.models]
     if not judge_chain:
-        raise RuntimeError("No judge models available for configured judge_chain")
+        raise RuntimeError(
+            f"No judge model available: pipeline.yaml eval.judge_chain is {list(eval_cfg.judge_chain)}, "
+            f"but the models with an API key set are {sorted(state.models)}. "
+            "Point judge_chain at one of them."
+        )
 
     flat_answer, claims_text, has_cit = flatten_answer_and_claims(answer)
     prompt = (

@@ -13,7 +13,7 @@ import yaml
 
 from planner.api.schemas import PipelineConfig
 from planner.budget.ledger import Ledger
-from planner.config import ModelConfig, Settings, load_models
+from planner.config import ModelConfig, Settings, apply_judge_override, load_models
 from planner.corpus import DocMeta, load_corpus
 from planner.llm.breaker import CircuitBreaker
 from planner.llm.gateway import LLMGateway, ReliabilityConfig
@@ -53,6 +53,37 @@ def _load_prompts(prompts_dir: Path) -> dict[str, str]:
     return prompts
 
 
+
+def _log_model_reference_problems(
+    defined: set[str],
+    available: set[str],
+    raw_selected: dict[str, list[str]],
+    required_steps: list[str],
+    judge_chain: list[str],
+    selected_path: str,
+) -> None:
+    """Log every model id in selected.yaml or eval.judge_chain that cannot be used, and why."""
+    for step, chain in raw_selected.items():
+        for mid in chain:
+            if mid not in defined:
+                logger.error("%s step '%s' names model '%s', which is not defined in models.yaml", selected_path, step, mid)
+    for step in required_steps:
+        chain = raw_selected.get(step, [])
+        if not any(mid in available for mid in chain):
+            logger.error(
+                "No usable model for step '%s' (listed: %s). Add a model id from models.yaml whose API key is set "
+                "to %s, or run `planner optimize` to write it.",
+                step,
+                chain or "none",
+                selected_path,
+            )
+    if judge_chain and not any(mid in available for mid in judge_chain):
+        logger.warning(
+            "pipeline.yaml eval.judge_chain %s has no usable model; `planner eval` and `planner optimize` will fail "
+            "until it names a model from models.yaml whose API key is set.",
+            judge_chain,
+        )
+
 def build_app_state(
     settings: Settings | None = None,
     pipeline_path: Path | None = None,
@@ -67,6 +98,7 @@ def build_app_state(
     raw_pipeline = yaml.safe_load(eff_pipeline_path.read_text(encoding="utf-8"))
     if cfg_settings.MAX_IN_FLIGHT is not None:
         raw_pipeline["max_in_flight"] = cfg_settings.MAX_IN_FLIGHT
+    apply_judge_override(raw_pipeline, cfg_settings.JUDGE_CHAIN)
     pipeline_cfg = PipelineConfig.model_validate(raw_pipeline)
     rel_cfg = ReliabilityConfig.model_validate(raw_pipeline.get("reliability", {}))
     raw_selected: dict[str, list[str]] = yaml.safe_load(eff_selected_path.read_text(encoding="utf-8")) or {}
@@ -85,6 +117,14 @@ def build_app_state(
     }
     required_steps = ["analyze", "draft"] + (["verify"] if pipeline_cfg.steps.verify.enabled else [])
     ready = all(len(selected.get(s, [])) > 0 for s in required_steps)
+    _log_model_reference_problems(
+        {m.id for m in models_file.models},
+        set(available),
+        raw_selected,
+        required_steps,
+        pipeline_cfg.eval.judge_chain if pipeline_cfg.eval else [],
+        str(eff_selected_path),
+    )
 
     pool = ClientPool()
     avail_list = list(available.values())

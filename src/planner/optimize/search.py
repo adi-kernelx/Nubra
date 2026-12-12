@@ -152,7 +152,7 @@ def model_fits_step(
 ) -> bool:
     """Match SlidingWindowLimiter.acquire() RequestTooLargeError check: est_tokens <= max(1, floor(tpm * safety))."""
     tpm_cap = max(1, math.floor(cfg.limits.tokens_per_minute * safety))
-    est_tokens = math.ceil(tokens_pair[0] + tokens_pair[1])
+    est_tokens = math.ceil(tokens_pair[0] + tokens_pair[1] + cfg.extra_output_tokens)
     return est_tokens <= tpm_cap
 
 

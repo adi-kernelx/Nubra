@@ -1,0 +1,13 @@
+# Starting fallback chains for the models in models.openai-anthropic.yaml.
+# Each step tries the models in order. `planner optimize` overwrites the file it
+# is pointed at (SELECTED_CONFIG) with the setup it picks.
+analyze:
+- claude-haiku-5-5
+- openai-small
+draft:
+- claude-sonnet-5-5
+- openai-large
+- claude-opus-5-5
+verify:
+- claude-haiku-5-5
+- openai-small

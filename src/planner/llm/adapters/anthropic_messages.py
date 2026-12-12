@@ -44,8 +44,11 @@ class AnthropicMessagesAdapter:
             "model": self.cfg.model,
             "messages": chat_msgs,
             "max_tokens": max_tokens,
-            "temperature": 0,
         }
+        if self.cfg.temperature is not None:
+            body["temperature"] = self.cfg.temperature
+        if self.cfg.reasoning_effort is not None:
+            body["output_config"] = {"effort": self.cfg.reasoning_effort}
         if system_parts:
             body["system"] = "\n\n".join(system_parts)
 
@@ -71,6 +74,8 @@ class AnthropicMessagesAdapter:
             raise ProviderClientError(self.cfg.id, resp.status_code, resp.text[:300])
 
         data = resp.json()
+        if data.get("stop_reason") == "refusal":
+            raise ProviderClientError(self.cfg.id, 200, "model declined the request (stop_reason=refusal)")
         blocks = data.get("content") or []
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         usage = data.get("usage") or {}

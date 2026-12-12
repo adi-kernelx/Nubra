@@ -15,7 +15,7 @@ import yaml
 from planner.api.schemas import PipelineConfig
 from planner.api.state import build_app_state
 from planner.budget.ledger import Ledger, estimate_input_tokens
-from planner.config import Settings
+from planner.config import ConfigError, Settings, apply_judge_override
 from planner.corpus import load_corpus
 from planner.evaluation.runner import load_scenarios, run_eval
 from planner.llm.types import Message
@@ -261,20 +261,38 @@ async def run_optimize_cli(
     rungs: list[int] | None = None,
     max_evals: int | None = None,
     seed: int = 7,
-    pipeline_path: Path = Path("config/pipeline.yaml"),
-    selected_path: Path = Path("config/selected.yaml"),
+    pipeline_path: Path | None = None,
+    selected_path: Path | None = None,
     csv_path: Path = Path("reports/optimize.csv"),
 ) -> OptimizeResult:
-    """Execute constrained search (or dry-run plan output) from config and scenarios files."""
+    """Execute constrained search (or dry-run plan output) from config and scenarios files.
+
+    pipeline_path and selected_path default to the PIPELINE_CONFIG and SELECTED_CONFIG settings,
+    so optimize writes the same selected.yaml the service reads.
+    """
     settings = Settings()
+    pipeline_path = pipeline_path or Path(settings.PIPELINE_CONFIG)
+    selected_path = selected_path or Path(settings.SELECTED_CONFIG)
     all_models = load_available_models(Path(settings.MODELS_CONFIG))
     models = _filter_models(all_models, models_filter)
     scenarios = load_scenarios(eval_file, split=split)
-    raw_pipeline = yaml.safe_load(pipeline_path.read_text(encoding="utf-8"))
+    raw_pipeline = apply_judge_override(
+        yaml.safe_load(pipeline_path.read_text(encoding="utf-8")), settings.JUDGE_CHAIN
+    )
     pipe_cfg = PipelineConfig.model_validate(raw_pipeline)
     limit_safety = float(raw_pipeline.get("reliability", {}).get("limit_safety", 0.9))
     eff_rungs = rungs if rungs is not None else [6, 12]
     primary_judge = pipe_cfg.eval.judge_chain[0] if (pipe_cfg.eval and pipe_cfg.eval.judge_chain) else None
+    judge_ids = list(pipe_cfg.eval.judge_chain) if pipe_cfg.eval else []
+    if not any(mid in all_models for mid in judge_ids):
+        raise ConfigError(
+            f"pipeline.yaml eval.judge_chain {judge_ids} names no usable model; available models with an API key: "
+            f"{sorted(all_models)}. Set judge_chain to one of them before running optimize."
+        )
+    if not models:
+        raise ConfigError(
+            f"No candidate models: --models matched none of the available models {sorted(all_models)}."
+        )
 
     ordered_ids = order_representative_scenarios(scenarios, seed=seed)
     by_id = {sc["id"]: sc for sc in scenarios}
@@ -384,7 +402,11 @@ async def run_optimize_cli(
             p50=float(summary["latency_p50_ms"]),
             p95=float(summary["latency_p95_ms"]),
             n=len(subset),
-            complete=(int(summary.get("judge_failed", 0)) == 0 and int(summary["n_scenarios"]) == len(subset)),
+            complete=(
+                int(summary.get("judge_failed", 0)) == 0
+                and int(summary.get("plan_failed", 0)) == 0
+                and int(summary["n_scenarios"]) == len(subset)
+            ),
             step_tokens=_mean_step_tokens(payload["scenarios"]),
             judge_cost=judge_spent,
         )

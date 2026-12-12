@@ -53,9 +53,10 @@ class OpenAIChatAdapter:
         body: dict[str, object] = {
             "model": self.cfg.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
-            "max_tokens": max_tokens,
-            "temperature": 0,
+            self.cfg.max_tokens_param: max_tokens,
         }
+        if self.cfg.temperature is not None:
+            body["temperature"] = self.cfg.temperature
         if json_mode and self.cfg.supports_json_mode:
             body["response_format"] = {"type": "json_object"}
         if self.cfg.reasoning_effort is not None:

@@ -90,7 +90,8 @@ class LLMGateway:
                 budget.attempts.append(AttemptLog(step, model_id, "breaker_open", 0.0))
                 continue
 
-            worst = cost_usd(cfg, est_in, max_tokens)
+            model_max = max_tokens + cfg.extra_output_tokens
+            worst = cost_usd(cfg, est_in, model_max)
             for attempt in range(self.retry_cfg.attempts_per_model):
                 rem_s = deadline - self.clock()
                 if rem_s <= 0:
@@ -113,7 +114,7 @@ class LLMGateway:
                 probed = False
                 try:
                     try:
-                        permit = await self.limiters[model_id].acquire(est_in + max_tokens, deadline, model_id)
+                        permit = await self.limiters[model_id].acquire(est_in + model_max, deadline, model_id)
                     except (RequestTooLargeError, RateLimitedError) as exc:
                         logger.info("Skipping %s for step %s: %s", model_id, step, type(exc).__name__)
                         await budget.release(res)
@@ -130,7 +131,7 @@ class LLMGateway:
                     t0 = self.clock()
                     try:
                         comp = await self.adapters[model_id].complete(
-                            messages, max_tokens, json_mode, min(cfg.timeout_s, max(0.001, deadline - self.clock()))
+                            messages, model_max, json_mode, min(cfg.timeout_s, max(0.001, deadline - self.clock()))
                         )
                     except ProviderTimeoutError as exc:
                         probed = False

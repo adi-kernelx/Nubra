@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import httpx
 import pytest
 import respx
@@ -163,3 +164,58 @@ async def test_anthropic_adapter_system_and_529(monkeypatch: pytest.MonkeyPatch)
             assert ei.value.status == 529
         finally:
             await pool.aclose()
+
+
+@pytest.mark.asyncio
+async def test_openai_adapter_sampling_and_length_fields_follow_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TEST_LLM_KEY", "k")
+    base = _cfg().model_dump(mode="json")
+    default_cfg = ModelConfig.model_validate(base)
+    reasoning_cfg = ModelConfig.model_validate({**base, "temperature": None, "max_tokens_param": "max_completion_tokens"})
+    assert default_cfg.temperature == 0.0
+    ok = httpx.Response(
+        200,
+        json={"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": 3, "completion_tokens": 1}},
+    )
+    with respx.mock() as mock:
+        route = mock.post("https://api.example.com/v1/chat/completions").mock(side_effect=[ok, ok])
+        async with httpx.AsyncClient() as client:
+            await build_adapter(default_cfg, client).complete([Message(role="user", content="hi")], 50, False, 5.0)
+            await build_adapter(reasoning_cfg, client).complete([Message(role="user", content="hi")], 50, False, 5.0)
+        first = json.loads(route.calls[0].request.content)
+        second = json.loads(route.calls[1].request.content)
+    assert first["max_tokens"] == 50 and first["temperature"] == 0
+    assert second["max_completion_tokens"] == 50
+    assert "max_tokens" not in second and "temperature" not in second
+
+
+@pytest.mark.asyncio
+async def test_anthropic_adapter_omits_temperature_maps_effort_and_rejects_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TEST_LLM_KEY", "anth-key")
+    base = _cfg(api="anthropic", base_url="https://api.anthropic.com/v1").model_dump(mode="json")
+    base.pop("temperature", None)
+    cfg = ModelConfig.model_validate({**base, "reasoning_effort": "low"})
+    assert cfg.temperature is None
+    with respx.mock() as mock:
+        route = mock.post("https://api.anthropic.com/v1/messages").mock(
+            side_effect=[
+                httpx.Response(
+                    200,
+                    json={
+                        "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "answer"}],
+                        "stop_reason": "end_turn",
+                        "usage": {"input_tokens": 5, "output_tokens": 2},
+                    },
+                ),
+                httpx.Response(200, json={"content": [], "stop_reason": "refusal", "usage": {"input_tokens": 5, "output_tokens": 0}}),
+            ]
+        )
+        async with httpx.AsyncClient() as client:
+            adapter = build_adapter(cfg, client)
+            comp = await adapter.complete([Message(role="user", content="q")], 100, True, 5.0)
+            assert comp.text == "answer"
+            body = json.loads(route.calls[0].request.content)
+            assert "temperature" not in body
+            assert body["output_config"] == {"effort": "low"}
+            with pytest.raises(ProviderClientError):
+                await adapter.complete([Message(role="user", content="q")], 100, True, 5.0)

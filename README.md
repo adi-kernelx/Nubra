@@ -7,6 +7,7 @@ Citation-grounded SEBI and NSE algorithmic trading & Research Analyst compliance
 - [What It Does](#what-it-does)
 - [Quickstart](#quickstart)
 - [Configuration](#configuration)
+- [Using Your Own Models (OpenAI / Anthropic)](#using-your-own-models-openai--anthropic)
 - [HTTP API](#http-api)
 - [CLI Reference](#cli-reference)
 - [Client Package](#client-package)
@@ -70,7 +71,7 @@ planner serve
 
 | Variable | Default | Description |
 |---|---|---|
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Provider secrets; models missing their key are dropped at startup. |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | unset | Provider secrets. Any name works: each model reads the variable named in its `api_key_env`. Models whose variable is unset are dropped at startup. |
 | `MODELS_CONFIG` | `config/models.yaml` | Path to model definitions YAML. |
 | `SELECTED_CONFIG` | `config/selected.yaml` | Path to per-step fallback chains YAML. |
 | `PIPELINE_CONFIG` | `config/pipeline.yaml` | Path to retrieval/reliability/eval YAML. |
@@ -79,6 +80,69 @@ planner serve
 | `AS_OF_DATE` | today (`date.today`) | Reference date used to compute active vs superseded documents. |
 | `REQUEST_TIMEOUT_S` | `90.0` | End-to-end request deadline enforced via `asyncio.timeout`. |
 | `MAX_IN_FLIGHT` | `null` (uses `pipeline.yaml: 64`) | Optional override for concurrent `/v1/plan` admission semaphore. |
+| `JUDGE_CHAIN` | unset (uses `pipeline.yaml: eval.judge_chain`) | Comma-separated model ids for the evaluation judge, e.g. `claude-sonnet-5-5`. Used by `planner eval` and `planner optimize`. |
+
+## Using Your Own Models (OpenAI / Anthropic)
+
+The service, `planner eval` and `planner optimize` all use model ids, never provider names. Three places name models, and all three must name models you have keys for:
+
+| Where | What it holds | What fails if it names a model you can't use |
+|---|---|---|
+| `models.yaml` (`MODELS_CONFIG`) | Every model you can call: endpoint, key variable, price, limits | Nothing; models without a key are skipped with a warning |
+| `selected.yaml` (`SELECTED_CONFIG`) | Fallback chain per step (`analyze`, `draft`, `verify`) | `/readyz` returns `503` and `/v1/plan` cannot run that step |
+| `eval.judge_chain` in `pipeline.yaml`, or `JUDGE_CHAIN` | The fixed judge that scores answers | `planner eval` and `planner optimize` stop with an error naming the problem |
+
+At startup the service logs one line for each model id in `selected.yaml` that is undefined or has no key, and for each step left without a usable model.
+
+### Steps
+
+1. Put your keys in `.env`, for example `OPENAI_API_KEY=...` and `ANTHROPIC_API_KEY=...`.
+2. Start from the example files, which define three Claude models and two OpenAI models:
+   - [`config/examples/models.openai-anthropic.yaml`](config/examples/models.openai-anthropic.yaml)
+   - [`config/examples/selected.openai-anthropic.yaml`](config/examples/selected.openai-anthropic.yaml)
+
+   In the models file, set each `model` to a model your account can call. Set `price_per_million_tokens` and `limits` to your current prices and account tier. The OpenAI names and prices in the example are placeholders.
+3. Point the app at them and pick a judge. In `.env`:
+   ```
+   MODELS_CONFIG=config/examples/models.openai-anthropic.yaml
+   SELECTED_CONFIG=config/examples/selected.openai-anthropic.yaml
+   JUDGE_CHAIN=claude-sonnet-5-5
+   DEFAULT_MAX_COST_USD=0.10
+   ```
+   Each call reserves its worst case (full `max_tokens` plus `extra_output_tokens`) against the request's cap before it runs. With the example prices, a Sonnet or `openai-large` draft can need more than the default $0.05, so raise the cap or send `max_cost_usd` per request.
+   Keep the judge fixed across runs so scores stay comparable. It should not be the model being tested for drafting.
+4. Check the setup without spending anything:
+   ```bash
+   planner optimize --dry-run --models claude-haiku-5-5,claude-sonnet-5-5,openai-small,openai-large
+   ```
+   This prints the measured prompt size of each step and which models fit it.
+5. Run the search. It writes the chosen chains to the file named by `SELECTED_CONFIG`, which the service then reads:
+   ```bash
+   planner optimize --min-quality 0.8 --budget-usd 5 --models claude-haiku-5-5,claude-sonnet-5-5,openai-small,openai-large
+   planner eval --split all
+   ```
+6. Restart the service (`docker compose up -d --force-recreate` reloads `config/`).
+
+### Model fields (`models.yaml`)
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | Your name for the model. `selected.yaml`, `judge_chain` and `--models` use this id. Must be unique. |
+| `api` | yes | `openai` (POST `{base_url}/chat/completions`, also used for Groq, Gemini and OpenRouter) or `anthropic` (POST `{base_url}/messages`). |
+| `base_url` | yes | API root, e.g. `https://api.openai.com/v1` or `https://api.anthropic.com/v1`. |
+| `api_key_env` | yes | Name of the environment variable that holds the key. The key itself never goes in YAML. |
+| `model` | yes | Model name sent to the provider. |
+| `price_per_million_tokens.input` / `.output` | yes | USD per 1M tokens. Used for per-request budget caps, `X-Cost-USD` and the optimizer's cost ranking. |
+| `limits.requests_per_minute` / `tokens_per_minute` | yes | Your account limits. The limiter waits rather than exceed them, and rejects a request too large to ever fit (`tokens_per_minute × limit_safety`). |
+| `limits.requests_per_day` / `tokens_per_day` | no | Daily caps, for free tiers. |
+| `supports_json_mode` | no (`false`) | `openai` only. Sends `response_format: {"type": "json_object"}`. Without it, the prompt alone asks for JSON and a repair call fixes bad output. |
+| `reasoning_effort` | no | `openai`: sent as `reasoning_effort`. `anthropic`: sent as `output_config.effort`. Use `low` for this pipeline. |
+| `temperature` | no (`0` for `openai`, none for `anthropic`) | Set to `null` for models that reject sampling parameters: current Claude models and OpenAI reasoning models. |
+| `max_tokens_param` | no (`max_tokens`) | `openai` only. Set to `max_completion_tokens` for OpenAI reasoning models. |
+| `extra_output_tokens` | no (`0`) | Added to every step's `max_tokens` for models whose thinking or reasoning tokens count as output. Without it, a thinking model can run out of tokens before it writes the JSON. |
+| `timeout_s` | no (`60`) | Per-call timeout. |
+
+Step output limits (`steps.*.max_tokens`) are in `pipeline.yaml`. A model can be used for a step only if the step's input plus its `max_tokens` plus `extra_output_tokens` fits the model's per-minute token limit.
 
 ## HTTP API
 

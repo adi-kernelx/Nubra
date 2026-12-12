@@ -1,0 +1,93 @@
+# Example model catalogue for OpenAI and Anthropic keys.
+# Use it with:  MODELS_CONFIG=config/examples/models.openai-anthropic.yaml
+#               SELECTED_CONFIG=config/examples/selected.openai-anthropic.yaml
+#               JUDGE_CHAIN=claude-sonnet-5-5
+# Set `model` to a model your account can call, and set prices and limits to your
+# provider's current price list and your account tier. The optimizer ranks setups
+# by these prices, and the rate limiter paces requests with these limits.
+models:
+  # ---------------- Anthropic (Messages API) ----------------
+  - id: claude-opus-5-5
+    api: anthropic                      # uses POST {base_url}/messages
+    base_url: https://api.anthropic.com/v1
+    api_key_env: ANTHROPIC_API_KEY      # name of the env var holding the key
+    model: claude-opus-5-5              # model name sent to the provider
+    price_per_million_tokens:           # USD per 1M tokens
+      input: 4.00
+      output: 20.00
+    limits:                             # your account's limits
+      requests_per_minute: 50
+      tokens_per_minute: 400000
+    reasoning_effort: low               # sent as output_config.effort
+    extra_output_tokens: 2000           # room for thinking on top of each step's max_tokens
+    timeout_s: 120
+    # temperature is omitted on purpose: current Claude models reject sampling parameters.
+
+  - id: claude-sonnet-5-5
+    api: anthropic
+    base_url: https://api.anthropic.com/v1
+    api_key_env: ANTHROPIC_API_KEY
+    model: claude-sonnet-5-5
+    price_per_million_tokens:
+      input: 2.00
+      output: 10.00
+    limits:
+      requests_per_minute: 50
+      tokens_per_minute: 400000
+    reasoning_effort: low
+    extra_output_tokens: 2000
+    timeout_s: 120
+
+  - id: claude-haiku-5-5
+    api: anthropic
+    base_url: https://api.anthropic.com/v1
+    api_key_env: ANTHROPIC_API_KEY
+    model: claude-haiku-5-5
+    price_per_million_tokens:
+      input: 0.10
+      output: 0.50
+    limits:
+      requests_per_minute: 50
+      tokens_per_minute: 400000
+    reasoning_effort: low
+    extra_output_tokens: 1000
+    timeout_s: 90
+
+  # ---------------- OpenAI (Chat Completions API) ----------------
+  # Replace `model` with a model your OpenAI account can call, and the price with
+  # that model's current price. The values below are placeholders.
+  - id: openai-large
+    api: openai                         # uses POST {base_url}/chat/completions
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    model: gpt-5                        # placeholder: your model name
+    price_per_million_tokens:
+      input: 1.25                       # placeholder: your price
+      output: 10.00
+    limits:
+      requests_per_minute: 500
+      tokens_per_minute: 500000
+    supports_json_mode: true            # sends response_format={"type":"json_object"}
+    reasoning_effort: low               # sent as reasoning_effort
+    max_tokens_param: max_completion_tokens   # reasoning models reject max_tokens
+    temperature: null                   # reasoning models reject temperature
+    extra_output_tokens: 2000           # reasoning tokens count against the output limit
+    timeout_s: 120
+
+  - id: openai-small
+    api: openai
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    model: gpt-5-mini                   # placeholder: your model name
+    price_per_million_tokens:
+      input: 0.25                       # placeholder: your price
+      output: 2.00
+    limits:
+      requests_per_minute: 500
+      tokens_per_minute: 500000
+    supports_json_mode: true
+    reasoning_effort: low
+    max_tokens_param: max_completion_tokens
+    temperature: null
+    extra_output_tokens: 2000
+    timeout_s: 120
