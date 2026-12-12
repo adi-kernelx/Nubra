@@ -76,13 +76,20 @@
 <tr><th>Phase</th><th>analyze / draft / verify</th><th>n</th><th>Quality [95% CI]</th><th>Halluc.</th><th>$/answer</th><th>p50 / p95 s</th><th>Status</th></tr>
 <tr><td>screen</td><td>20b, 120b or qwen as <b>draft</b></td><td class="n">0</td><td>-</td><td>-</td><td>-</td><td>-</td><td>skipped (TPM)</td></tr>
 <tr><td>calibrate</td><td>20b / flash-lite / 20b</td><td class="n">4</td><td>0.700 [0.60, 0.80]</td><td class="n">16.7%</td><td class="n">0.0028</td><td class="n">8.2 / 9.2</td><td>baseline</td></tr>
-<tr><td>screen</td><td>120b / flash-lite / 20b</td><td class="n">4</td><td>0.722 [0.62, 0.83]</td><td class="n">0%</td><td class="n">0.0023</td><td class="n">10.5 / 76.1</td><td>incomplete</td></tr>
-<tr><td>screen</td><td>20b / flash-lite / qwen</td><td class="n">4</td><td>0.778 [0.67, 0.84]</td><td class="n">25%</td><td class="n">0.0034</td><td class="n">11.7 / 65.9</td><td>incomplete</td></tr>
 <tr><td>screen</td><td>20b / flash-lite / flash-lite</td><td class="n">4</td><td>0.700 [0.60, 0.80]</td><td class="n">20%</td><td class="n">0.0031</td><td class="n">16.2 / 22.1</td><td>survived</td></tr>
 <tr><td>halving</td><td>20b / flash-lite / 120b</td><td class="n">18</td><td>0.597 [0.50, 0.68]</td><td class="n">6.7%</td><td class="n">0.0032</td><td class="n">9.5 / 59.0</td><td>below bar</td></tr>
 <tr><td>halving</td><td><b>20b / flash-lite / flash-lite</b></td><td class="n">18</td><td><b>0.614 [0.51, 0.70]</b></td><td class="n">6.6%</td><td class="n">0.0034</td><td class="n">5.3 / 14.9</td><td><b>chosen</b></td></tr>
 </table>
-<p><b>Result: infeasible at 0.8.</b> The command exits with code 2 and writes the best complete config, together with its quality and CI. It never writes a 0-quality or non-fitting config. "Incomplete" means at least one scenario failed, from Gemini 503s or a per-evaluation budget that left no room for worst-case reservations (fixed). Key-point recall is the weak part of the score; citation category and grounding are strong. The 0.8 bar is set by the free-tier draft model, not by the search.</p>
+<p><b>Result: infeasible at 0.8.</b> The command exits with code 2 and writes the best complete config, together with its quality and CI. It never writes a 0-quality or non-fitting config. Two screen candidates (120b analyze, qwen verify) were incomplete: a scenario failed from Gemini 503s or a too-small per-evaluation budget (fixed). Key-point recall is the weak part of the score; citation category and grounding are strong. The 0.8 bar is set by the free-tier draft model, not by the search.</p>
+
+<p><b>Full evaluation, all 24 scenarios</b> (<code>reports/eval_all.json</code>). After the search, the draft chain was changed to Nemotron 3 Ultra (OpenRouter free) → gemini-3.6-flash → flash-lite, which raised key-point recall on a 6-scenario test. Failed plans score 0 and stay in the mean; judge: gemini-3.1-flash-lite, the only free model with enough daily quota for a full run.</p>
+<table>
+<tr><th>Split</th><th>n</th><th>Failed</th><th>Quality [95% CI]</th><th>Key pts</th><th>Citations</th><th>Halluc.</th><th>$/answer</th><th>p50 / p95 s</th></tr>
+<tr><td>all</td><td class="n">24</td><td class="n">0</td><td><b>0.769 [0.70, 0.84]</b></td><td class="n">0.70</td><td class="n">0.62</td><td class="n">0.5%</td><td class="n">0.0066</td><td class="n">26.3 / 77.6</td></tr>
+<tr><td>dev</td><td class="n">18</td><td class="n">0</td><td>0.780 [0.70, 0.86]</td><td class="n">0.72</td><td class="n">0.58</td><td class="n">0.7%</td><td class="n">0.0068</td><td class="n">28.4 / 82.5</td></tr>
+<tr><td>holdout</td><td class="n">6</td><td class="n">0</td><td>0.736 [0.61, 0.86]</td><td class="n">0.64</td><td class="n">0.74</td><td class="n">0%</td><td class="n">0.0059</td><td class="n">11.3 / 29.2</td></tr>
+</table>
+<p>This judge is lenient: on S01–S06 a stronger judge (gemini-4-hydrogen, 20 free requests/day) gave similar drafts 0.65 and flagged 21% of claims as unsupported. So 0.77 is an upper estimate and 0.8 is not demonstrated; the README shows how to re-run with paid Claude or OpenAI keys. <b>Latency</b> is wall-clock per <code>/v1/plan</code> call, from request start to assembled answer, including retrieval, all LLM steps, limiter waits and retries, excluding the judge; scenarios ran 2 at a time, and the free Nemotron endpoint alone takes 30–70 s per draft.</p>
 
 <h2>3. Cost per answer before and after</h2>
 <ul>
@@ -131,13 +138,7 @@
 <li><b>Failed requests' spend was invisible.</b> A request rejected with 402/429 after its analyze step had already spent money, but error bodies carried no usage. Every response now carries cost and token headers.</li>
 <li><b>One 504 came back at 92.7 s</b> against a 90 s deadline. The orchestrator now runs under <code>asyncio.timeout</code>.</li>
 <li><b>One rate-limit violation at 50 concurrent</b>, caused by clock skew between the client's sliding window and the provider's. Window entries are now re-stamped at completion.</li>
-<li><b>Earlier bugs:</b>
-  <ul>
-  <li>retries bypassed the limiter and budget;</li>
-  <li>a half-open circuit-breaker probe could get stuck;</li>
-  <li>a verify failure failed the whole request (now degrades);</li>
-  <li>a single-model draft chain had no fallback during Gemini 503s. The optimizer now appends every model that fits as a fallback.</li>
-  </ul></li>
+<li><b>Earlier bugs:</b> retries bypassed the limiter and budget; a half-open breaker probe could stick; a verify failure failed the whole request (now degrades); a single-model draft chain had no fallback (the optimizer now appends every fitting model).</li>
 </ul>
 <p>The gateway chain per model is <b>circuit breaker → sliding-window RPM/TPM limiter → budget reservation → retry (full jitter, Retry-After) → timeout → adapter</b>, with a fallback router per step. Raw HTTP adapters cover OpenAI-compatible and Anthropic Messages APIs, so swapping models is a config change.</p>
 

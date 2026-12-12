@@ -6,6 +6,7 @@ Citation-grounded SEBI and NSE algorithmic trading & Research Analyst compliance
 
 - [What It Does](#what-it-does)
 - [Quickstart](#quickstart)
+- [Test With Your Own Claude / OpenAI Keys](#test-with-your-own-claude--openai-keys)
 - [Configuration](#configuration)
 - [Using Your Own Models (OpenAI / Anthropic)](#using-your-own-models-openai--anthropic)
 - [HTTP API](#http-api)
@@ -56,6 +57,36 @@ python -m venv .venv
 pip install -e ".[dev]"
 planner serve
 ```
+
+## Test With Your Own Claude / OpenAI Keys
+
+The committed results use free-tier models (Groq, Gemini, OpenRouter), whose daily caps limited how much could be tested. To run the same pipeline on paid models:
+
+1. Copy the env file: `cp .env.example .env`.
+2. In `.env`, under **Paid keys: Claude (Anthropic) and ChatGPT (OpenAI)**, fill in:
+   ```
+   ANTHROPIC_API_KEY=sk-ant-...
+   OPENAI_API_KEY=sk-...
+   ```
+   Either one is enough. Models whose key is empty are skipped.
+3. In the same block, uncomment the four lines that switch to the paid model files:
+   ```
+   MODELS_CONFIG=config/examples/models.openai-anthropic.yaml
+   SELECTED_CONFIG=config/examples/selected.openai-anthropic.yaml
+   JUDGE_CHAIN=claude-sonnet-5-5
+   DEFAULT_MAX_COST_USD=0.10
+   ```
+   With only an OpenAI key, set `JUDGE_CHAIN=openai-large` and remove the Claude ids from `selected.openai-anthropic.yaml`.
+4. Check the OpenAI `model` names and both providers' prices in [`config/examples/models.openai-anthropic.yaml`](config/examples/models.openai-anthropic.yaml); the OpenAI entries are placeholders.
+5. Run:
+   ```bash
+   planner optimize --dry-run                   # no API calls: shows which models fit each step
+   planner eval --split all                     # all 24 scenarios -> reports/eval_all.json
+   planner optimize --min-quality 0.8 --budget-usd 5   # optional: search model chains
+   ```
+   Or start the service with `docker compose up -d` and call `/v1/plan`.
+
+Details on every model field are in [Using Your Own Models](#using-your-own-models-openai--anthropic).
 
 ## Configuration
 
@@ -156,10 +187,12 @@ All `/v1/plan` responses (both `200` and errors) include exact accounting header
 
 ### Request / Response Example
 
+Real answer for scenario S01, produced by the configured free-tier models (trimmed to the first items of each list; full answers for S01–S03 are in [`examples/`](examples/)):
+
 ```bash
-curl -s -X POST http://127.0.0.1:8001/v1/plan \
+curl -s -X POST http://127.0.0.1:8000/v1/plan \
   -H "Content-Type: application/json" \
-  -d '{"scenario":"A stockbroker wants retail clients to run Python strategies through its trading API."}'
+  -d '{"scenario":"A stockbroker wants to let its retail clients run their own Python strategies through its trading API. What must it do?"}'
 ```
 
 Success (`200`):
@@ -167,28 +200,69 @@ Success (`200`):
 {
   "plan": [
     {
-      "step": "Enforce API access controls",
-      "why": "Mandated by C1",
+      "step": "Require each retail client to provide a static IP address (primary, and optionally a secondary for redundancy) that will be mapped to their API keys for API access.",
+      "why": "Both NSE circulars mandate static IP whitelisting for any client using API access for algorithmic trading.",
       "citations": [
         {
-          "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
-          "page": 3,
-          "quote": "..."
+          "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+          "page": 41,
+          "quote": "clients must mandatorily provide the stockbroker with a static IP address(es) which will be mapped to the API keys"
+        }
+      ]
+    },
+    {
+      "step": "Register every client Python strategy with the Exchange under the \"Client Direct API\" category before deployment, except strategies developed by a tech-savvy retail investor that remain within the OPS threshold.",
+      "why": "NSE requires registration of all retail algorithms under Client Direct API, with the sole exception for tech-savvy investors within the OPS threshold.",
+      "citations": [
+        {
+          "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+          "page": 43,
+          "quote": "Trading Member seeking registration for providing algos to retail investors is allowed to provide the same under new category “Client Direct API” and members will need to register each algo with the Exchange with the only exception of “Tech Savvy retail investor (within OPS threshold)”"
         }
       ]
     }
   ],
-  "not_allowed": [],
-  "open_questions": [],
+  "not_allowed": [
+    {
+      "what": "Allow clients to run Python strategies via open/unrestricted API access without unique API keys and static IP whitelisting.",
+      "alternative": "Provide API access only through unique vendor/client-specific API keys with static IP whitelisting by the broker.",
+      "citations": [
+        {
+          "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+          "page": 46,
+          "quote": "Trading Member shall not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker"
+        }
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "question": "What are the exact eligibility criteria a retail client must fulfil to be permitted to use the API/Algo Provider facility?",
+      "why_unclear": "Context states the broker must ensure \"only clients who fulfil the eligibility criteria are permitted\" (C5) but does not enumerate the criteria in the provided blocks."
+    }
+  ],
   "usage": {
-    "cost_usd": 0.00215,
-    "input_tokens": 3910,
-    "output_tokens": 210,
-    "latency_ms": 480,
+    "cost_usd": 0.007933,
+    "input_tokens": 12873,
+    "output_tokens": 3100,
+    "latency_ms": 78062,
     "models": [
-      {"step": "analyze", "model": "mock-fast"},
-      {"step": "draft", "model": "mock-strong"},
-      {"step": "verify", "model": "mock-claude"}
+      {
+        "step": "analyze",
+        "model": "groq-gpt-oss-20b"
+      },
+      {
+        "step": "draft",
+        "model": "openrouter-nemotron"
+      },
+      {
+        "step": "oqcheck",
+        "model": "gemini-flash-lite"
+      },
+      {
+        "step": "verify",
+        "model": "gemini-flash-lite"
+      }
     ]
   }
 }
@@ -255,10 +329,39 @@ pytest -q client/tests -c client/pyproject.toml
 
 ## Results and Write-up
 
-The 2-page write-up is in [`docs/writeup.pdf`](docs/writeup.pdf). Key reports: `reports/retrieval_eval.csv` (hybrid + rerank R@12 1.00), `reports/optimize.csv` (model search), `reports/load_test.md` (25-50 concurrent requests, provider faults, budget caps).
+The 2-page write-up is in [`docs/writeup.pdf`](docs/writeup.pdf).
+
+### Evaluation on all 24 scenarios
+
+`planner eval --split all` with the committed `config/selected.yaml` (draft chain: `openrouter-nemotron` → `gemini-3.6-flash` → `gemini-flash-lite`) and the fixed judge `gemini-3.1-flash-lite`. Full report: [`reports/eval_all.json`](reports/eval_all.json); summary: [`reports/eval_summary.csv`](reports/eval_summary.csv).
+
+| Split | n | Plan failed | Judge failed | Quality (95% CI) | Key-point recall | Citation recall | Category | Hallucination | Cost / answer | p50 latency | p95 latency |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| all | 24 | 0 | 0 | 0.769 [0.70, 0.84] | 0.70 | 0.62 | 0.83 | 0.5% | $0.0066 | 26.3 s | 77.6 s |
+| dev (S01–S18) | 18 | 0 | 0 | 0.780 [0.70, 0.86] | 0.72 | 0.58 | 0.89 | 0.7% | $0.0068 | 28.4 s | 82.5 s |
+| holdout (S19–S24) | 6 | 0 | 0 | 0.736 [0.61, 0.86] | 0.64 | 0.74 | 0.67 | 0.0% | $0.0059 | 11.3 s | 29.2 s |
+
+Nemotron drafted 17 of 24 answers; 7 fell back to a Gemini model, after bad JSON from Nemotron or rate limits.
+
+**How the numbers are computed**
+- **Quality** = 0.4·key-point recall + 0.2·citation recall + 0.2·category + 0.2·(1 − hallucination rate), scored by the judge against each scenario's gold key points and citations.
+- **Failures count.** A scenario whose plan fails (budget, all models failed, bad output, timeout) scores 0 on every quality metric and stays in the mean. A scenario whose *judge* call fails is excluded from quality but counted in `judge_failed`.
+- **Latency** is wall-clock time for one `/v1/plan` call: from the start of `plan_with_details` to the assembled answer. It includes retrieval, reranking, every LLM step, rate-limiter waits and retries, and excludes the judge. p50/p95 are taken over all answered scenarios, run 2 at a time. Free-tier rate limits dominate it: Nemotron's free endpoint alone takes 30–70 s per draft.
+- **Cost** is the per-answer cost at the list prices in `config/models.yaml`; the runs themselves used free tiers. Judge cost is reported separately (`judge_cost_usd`).
+
+**Caveat on the judge.** The score depends on the judge model. `gemini-3.1-flash-lite` was chosen because it is the only free model with a daily quota large enough to judge all 24 scenarios in one run and is not used to draft. It is a small model and appears lenient: on S01–S06 it gave 0.73 and found no unsupported claims, while `gemini-4-hydrogen` (free tier: 20 requests/day, too few for a full run) gave similar Nemotron drafts 0.65 and flagged 21% of claims as unsupported. Treat 0.77 as an upper estimate; a run with a stronger judge (see [Test With Your Own Claude / OpenAI Keys](#test-with-your-own-claude--openai-keys)) is the reliable check against the 0.8 bar.
+
+### Other reports
+- `reports/optimize.csv`: model-chain search (run of 2026-12-10, judge `groq-gpt-oss-120b`: best 0.614 on 18 dev scenarios, `infeasible` against 0.8).
+- `reports/retrieval_eval.csv`: hybrid + rerank recall@12 1.00.
+- `reports/load_test.md`: 25–50 concurrent requests, provider faults, budget caps.
+- [`examples/`](examples/): full answers for S01–S03.
 
 ## Known Limitations
 
-- **Free-tier quotas**: Runs use provider free tiers (`config/models.yaml`). The draft prompt (~8,970 tokens incl. max output) exceeds the Groq free-tier 8k TPM, so only Gemini flash-lite can draft. The optimizer's best config reached quality `0.614` (95% CI 0.51-0.70, n=18 dev, hallucination 6.6%, $0.0034/answer) and reports `infeasible` against the 0.8 bar (`reports/optimize.csv`, `config/selected.yaml`).
+- **Free-tier quotas decide what can be tested.** Measured limits: Groq 8k tokens/minute per model (too small for the ~9k-token draft prompt, so Groq models only analyze and verify); OpenRouter 50 requests/day across all free models; `gemini-4-hydrogen` 20 requests/day; daily caps reset at midnight Pacific (Gemini) and midnight UTC (OpenRouter). Optimizer run 3 exhausted Groq's daily caps and was discarded. Limits for the newer Gemini models in `config/models.yaml` are estimates where not measured.
+- **0.8 not shown under a strict judge.** The full run reaches 0.769 under a lenient small judge; the optimizer reached 0.614 under `groq-gpt-oss-120b`. Weakest metric: citation recall (0.62) and key-point recall on some scenarios (S02 scores 0.30: the answer misses that a Blackbox RA must empanel as an Algo Provider and register each strategy for an Algo ID, and cites none of the expected passages).
+- **Nemotron JSON.** The free Nemotron endpoint has no JSON mode; about 1 in 4 drafts came back malformed and fell back to the next model. Its reasoning is switched off through `extra_body` because the free endpoint ignores `reasoning_effort`.
+- **Latency.** p95 is 78 s with free endpoints, close to `REQUEST_TIMEOUT_S` (90 s). Paid endpoints remove most of the waiting.
 - **CPU rerank load-shedding**: Cross-encoder reranking (`Xenova/ms-marco-MiniLM-L-6-v2`) is bounded by `rerank_max_concurrency: 2` and sheds requests waiting longer than `rerank_max_wait_ms: 3000` back to fused RRF order (`rerank_shed`: 21/25 at 25 concurrent, 44/50 at 50 concurrent) to preserve request latency under `REQUEST_TIMEOUT_S`.
-- **Single-model fixed judge**: `pipeline.yaml` pins `eval.judge_chain: [gemini-hydrogen]` with no fallback so evaluation scoring stays comparable across runs, meaning rate-limit failures on the judge mark scenarios `judge_failed` rather than switching judges.
+- **Single-model fixed judge**: `pipeline.yaml` pins `eval.judge_chain: [gemini-3.1-flash-lite]` with no fallback so evaluation scoring stays comparable across runs, meaning rate-limit failures on the judge mark scenarios `judge_failed` rather than switching judges. Override with `JUDGE_CHAIN`.
