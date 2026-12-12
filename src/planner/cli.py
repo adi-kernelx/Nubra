@@ -12,6 +12,7 @@ run_optimize_cli = None
 @app.command()
 def serve() -> None:
     """Start the FastAPI service with 1 worker on port 8000."""
+    load_dotenv(".env")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     uvicorn.run("planner.api.app:create_app", factory=True, host="0.0.0.0", port=8000, workers=1)
 
@@ -91,6 +92,7 @@ def eval_cmd(
     """Run evaluation."""
     from planner.evaluation.runner import run_eval
 
+    load_dotenv(".env")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     asyncio.run(run_eval(scenarios_path=eval_file, split=split, concurrency=concurrency))
 
@@ -142,6 +144,7 @@ def _eval_cli(
 ) -> None:
     from planner.evaluation.runner import run_eval
 
+    load_dotenv(".env")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     asyncio.run(run_eval(scenarios_path=eval_file, split=split, concurrency=concurrency))
 
