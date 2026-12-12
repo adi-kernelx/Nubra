@@ -29,6 +29,8 @@ from planner.evaluation.metrics import (
 )
 from planner.ingest.models import Chunk
 from planner.llm.types import AllModelsFailedError
+from planner.config import Settings
+from planner.pipeline.jsonparse import BadModelOutputError
 from planner.pipeline.orchestrator import plan, plan_with_details
 from planner.pipeline.stepcache import StepCache
 
@@ -70,6 +72,7 @@ def _format_summary_table(summary: dict[str, Any], split: str) -> str:
     headers = [
         "split",
         "n",
+        "plan_fail",
         "j_fail",
         "quality (95% CI)",
         "kp_rec",
@@ -83,6 +86,7 @@ def _format_summary_table(summary: dict[str, Any], split: str) -> str:
     row = [
         split,
         str(summary["n_scenarios"]),
+        str(summary.get("plan_failed", 0)),
         str(summary.get("judge_failed", 0)),
         f"{summary['quality_mean']:.3f} [{summary['quality_ci_low']:.3f}, {summary['quality_ci_high']:.3f}]",
         f"{summary['key_point_recall_mean']:.3f}",
@@ -158,7 +162,7 @@ async def _eval_one(
                     grounding_report = {}
                     pipe_attempts = []
                     step_tokens = {}
-            except (BudgetExceededError, AllModelsFailedError) as exc:
+            except (BudgetExceededError, AllModelsFailedError, BadModelOutputError, TimeoutError) as exc:
                 logger.warning("Plan failed for %s: %s", sc["id"], exc)
                 return {
                     "id": sc["id"],
@@ -168,7 +172,9 @@ async def _eval_one(
                     "cached": False,
                     "draft_model": "none",
                     "judge_model": None,
-                    "judge_failed": True,
+                    "plan_failed": True,
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "judge_failed": False,
                     "budget_exceeded": isinstance(exc, BudgetExceededError),
                     "grounding": {},
                     "step_tokens": {},
@@ -277,7 +283,7 @@ async def run_eval(
     state: AppState | None = None,
     cache_dir: Path = Path("data/cache/eval"),
     reports_dir: Path = Path("reports"),
-    pipeline_path: Path = Path("config/pipeline.yaml"),
+    pipeline_path: Path | None = None,
     close_pool: bool | None = None,
     scenarios_override: list[dict[str, Any]] | None = None,
     step_cache: StepCache | None = None,
@@ -286,6 +292,8 @@ async def run_eval(
     shared_ledger: Ledger | None = None,
 ) -> dict[str, Any]:
     """Run in-process evaluation over scenarios using cache for answers and a separate (or shared) Ledger for judge calls."""
+    if pipeline_path is None:
+        pipeline_path = Path(Settings().PIPELINE_CONFIG)
     owns_state = state is None
     if state is None:
         state = build_app_state(pipeline_path=pipeline_path, warm_retriever=True)
@@ -344,6 +352,8 @@ async def run_eval(
         )
     )
     summary = aggregate_metrics(results)
+    splits = sorted({r["split"] for r in results})
+    summary_by_split = {s: aggregate_metrics([r for r in results if r["split"] == s]) for s in splits}
     draft_model_counts = dict(Counter(r["draft_model"] for r in results))
     rate_limited_by_model = dict(
         Counter(
@@ -357,6 +367,7 @@ async def run_eval(
         "split": split,
         "selected_chains": state.selected,
         "summary": summary,
+        "summary_by_split": summary_by_split,
         "judge_cost_usd": round(float(eval_ledger.spent), 6),
         "draft_model_counts": draft_model_counts,
         "rate_limited_by_model": rate_limited_by_model,
@@ -370,8 +381,14 @@ async def run_eval(
             writer = csv.DictWriter(fh, fieldnames=["split", *summary.keys()])
             writer.writeheader()
             writer.writerow({"split": split, **summary})
+            if len(summary_by_split) > 1:
+                for s_name, s_sum in summary_by_split.items():
+                    writer.writerow({"split": s_name, **s_sum})
 
         print(_format_summary_table(summary, split))
+        if len(summary_by_split) > 1:
+            for s_name, s_sum in summary_by_split.items():
+                print(_format_summary_table(s_sum, s_name).splitlines()[-1])
         print("Draft calls by model:", draft_model_counts)
         print("RateLimited attempts by model:", rate_limited_by_model)
 

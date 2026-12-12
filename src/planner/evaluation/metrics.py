@@ -193,13 +193,29 @@ def bootstrap_mean_ci(
 
 
 def aggregate_metrics(scenario_results: list[dict[str, Any]]) -> dict[str, Any]:
-    """Aggregate per-scenario evaluation records into summary quality, micro hallucination, cost, and latency stats."""
-    judge_failed = sum(1 for r in scenario_results if r.get("judge_failed"))
-    valid = [r for r in scenario_results if not r.get("judge_failed") and r.get("answer") is not None]
-    if not valid:
+    """Aggregate per-scenario evaluation records into summary quality, micro hallucination, cost, and latency stats.
+
+    A scenario whose plan request failed (no answer) is a system failure: it scores 0 on quality,
+    key-point recall, citation recall and category. A scenario whose answer exists but whose judge
+    call failed cannot be scored; it is excluded from the quality metrics and counted in
+    ``judge_failed``. Cost and latency are taken from every answered scenario.
+    """
+    n_total = len(scenario_results)
+    plan_failed = [r for r in scenario_results if r.get("answer") is None]
+    answered = [r for r in scenario_results if r.get("answer") is not None]
+    judge_failed = sum(1 for r in answered if r.get("judge_failed"))
+    scored = [r for r in answered if not r.get("judge_failed") and r.get("metrics") is not None]
+    n_quality = len(scored) + len(plan_failed)
+    base = {
+        "n_scenarios": n_total,
+        "n_scored": len(scored),
+        "plan_failed": len(plan_failed),
+        "judge_failed": judge_failed,
+        "success_rate": round(len(answered) / n_total, 4) if n_total else 0.0,
+    }
+    if n_quality == 0:
         return {
-            "n_scenarios": 0,
-            "judge_failed": judge_failed,
+            **base,
             "quality_mean": 0.0,
             "quality_ci_low": 0.0,
             "quality_ci_high": 0.0,
@@ -211,19 +227,19 @@ def aggregate_metrics(scenario_results: list[dict[str, Any]]) -> dict[str, Any]:
             "latency_p50_ms": 0.0,
             "latency_p95_ms": 0.0,
         }
-    qualities = [float(r["metrics"]["quality"]) for r in valid]
+    zeros = [0.0] * len(plan_failed)
+    qualities = [float(r["metrics"]["quality"]) for r in scored] + zeros
     q_mean, q_lo, q_hi = bootstrap_mean_ci(qualities, n_resamples=1000, seed=0)
-    kps = [float(r["metrics"]["key_point_recall"]) for r in valid]
-    cits = [float(r["metrics"]["citation_recall"]) for r in valid]
-    cats = [float(r["metrics"]["category"]) for r in valid]
-    tot_unsup = sum(int(r["metrics"]["unsupported_claims"]) for r in valid)
-    tot_claims = sum(int(r["metrics"]["total_claims"]) for r in valid)
-    costs = [float(r["answer"]["usage"]["cost_usd"]) for r in valid]
-    latencies = [float(r["answer"]["usage"]["latency_ms"]) for r in valid]
+    kps = [float(r["metrics"]["key_point_recall"]) for r in scored] + zeros
+    cits = [float(r["metrics"]["citation_recall"]) for r in scored] + zeros
+    cats = [float(r["metrics"]["category"]) for r in scored] + zeros
+    tot_unsup = sum(int(r["metrics"]["unsupported_claims"]) for r in scored)
+    tot_claims = sum(int(r["metrics"]["total_claims"]) for r in scored)
+    costs = [float(r["answer"]["usage"]["cost_usd"]) for r in answered]
+    latencies = [float(r["answer"]["usage"]["latency_ms"]) for r in answered]
 
     return {
-        "n_scenarios": len(valid),
-        "judge_failed": judge_failed,
+        **base,
         "quality_mean": round(q_mean, 4),
         "quality_ci_low": round(q_lo, 4),
         "quality_ci_high": round(q_hi, 4),
@@ -231,7 +247,7 @@ def aggregate_metrics(scenario_results: list[dict[str, Any]]) -> dict[str, Any]:
         "citation_recall_mean": round(sum(cits) / len(cits), 4),
         "category_mean": round(sum(cats) / len(cats), 4),
         "hallucination_rate_micro": round((tot_unsup / tot_claims) if tot_claims else 0.0, 4),
-        "cost_usd_mean": round(sum(costs) / len(costs), 6),
-        "latency_p50_ms": round(float(np.percentile(latencies, 50)), 1),
-        "latency_p95_ms": round(float(np.percentile(latencies, 95)), 1),
+        "cost_usd_mean": round(sum(costs) / len(costs), 6) if costs else 0.0,
+        "latency_p50_ms": round(float(np.percentile(latencies, 50)), 1) if latencies else 0.0,
+        "latency_p95_ms": round(float(np.percentile(latencies, 95)), 1) if latencies else 0.0,
     }

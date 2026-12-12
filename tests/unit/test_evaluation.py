@@ -173,6 +173,39 @@ def test_bootstrap_fixed_seed_and_aggregate() -> None:
     assert agg["latency_p50_ms"] == pytest.approx(200.0)
 
 
+def test_aggregate_counts_plan_failures_as_zero_and_excludes_judge_failures() -> None:
+    ok = {
+        "answer": _sample_answer(cost=0.01, latency_ms=100).model_dump(),
+        "judge_failed": False,
+        "metrics": {
+            "key_point_recall": 1.0,
+            "citation_recall": 1.0,
+            "category": 1.0,
+            "unsupported_claims": 0,
+            "total_claims": 2,
+            "quality": 0.8,
+        },
+    }
+    plan_failed = {"answer": None, "plan_failed": True, "judge_failed": False, "metrics": None}
+    judge_failed = {
+        "answer": _sample_answer(cost=0.03, latency_ms=300).model_dump(),
+        "judge_failed": True,
+        "metrics": None,
+    }
+    agg = aggregate_metrics([ok, plan_failed, judge_failed])
+    assert agg["n_scenarios"] == 3
+    assert agg["n_scored"] == 1
+    assert agg["plan_failed"] == 1
+    assert agg["judge_failed"] == 1
+    assert agg["success_rate"] == pytest.approx(2 / 3, abs=1e-4)
+    # quality over the scored answer plus the failed request counted as 0
+    assert agg["quality_mean"] == pytest.approx(0.4)
+    assert agg["key_point_recall_mean"] == pytest.approx(0.5)
+    # cost and latency over every answered scenario
+    assert agg["cost_usd_mean"] == pytest.approx(0.02)
+    assert agg["latency_p50_ms"] == pytest.approx(200.0)
+
+
 class _CountingJudgeAdapter:
     def __init__(self) -> None:
         self.calls = 0
@@ -317,7 +350,9 @@ def test_judge_failed_excluded_from_aggregates() -> None:
         },
     ]
     agg = aggregate_metrics(records)
-    assert agg["n_scenarios"] == 1
+    assert agg["n_scenarios"] == 2
+    assert agg["n_scored"] == 1
     assert agg["judge_failed"] == 1
     assert agg["quality_mean"] == pytest.approx(1.0)
-    assert agg["cost_usd_mean"] == pytest.approx(0.01)
+    # the unjudged answer still cost money and took time, so it stays in cost and latency
+    assert agg["cost_usd_mean"] == pytest.approx(0.03)
