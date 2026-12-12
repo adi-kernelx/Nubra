@@ -85,6 +85,73 @@ models:
     supports_json_mode: true
     timeout_s: 60
 
+  # price and free-tier limits are estimates; check aistudio.google.com/rate-limit
+  - id: gemini-hydrogen
+    api: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    model: gemini-4-hydrogen
+    price_per_million_tokens:
+      input: 2.0
+      output: 12.0
+    limits:
+      requests_per_minute: 5
+      tokens_per_minute: 250000
+      requests_per_day: 100
+    supports_json_mode: true
+    reasoning_effort: low
+    timeout_s: 120
+
+  # price and free-tier limits are estimates; check aistudio.google.com/rate-limit
+  - id: gemini-3.6-flash
+    api: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    model: gemini-3.6-flash
+    price_per_million_tokens:
+      input: 1.5
+      output: 9.0
+    limits:
+      requests_per_minute: 10
+      tokens_per_minute: 250000
+      requests_per_day: 200
+    supports_json_mode: true
+    reasoning_effort: low
+    timeout_s: 120
+
+  # price and free-tier limits are estimates; check aistudio.google.com/rate-limit
+  - id: gemini-3.1-flash-lite
+    api: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    model: gemini-3.1-flash-lite
+    price_per_million_tokens:
+      input: 0.25
+      output: 1.5
+    limits:
+      requests_per_minute: 15
+      tokens_per_minute: 250000
+      requests_per_day: 500
+    supports_json_mode: true
+    timeout_s: 120
+
+  # price and free-tier limits are estimates; check aistudio.google.com/rate-limit
+  - id: gemini-3-flash-preview
+    api: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    model: gemini-3-flash-preview
+    price_per_million_tokens:
+      input: 0.5
+      output: 3.0
+    limits:
+      requests_per_minute: 10
+      tokens_per_minute: 250000
+      requests_per_day: 200
+    supports_json_mode: true
+    reasoning_effort: low
+    timeout_s: 120
+
   # list price used for optimisation; free tier used in development
   - id: openrouter-free
     api: openai
@@ -100,3 +167,25 @@ models:
       requests_per_day: 50
     supports_json_mode: false
     timeout_s: 60
+
+  # list price of the paid variant used for optimisation; free tier used in development
+  # (OpenRouter free tier: 50 requests per day shared across all free models)
+  - id: openrouter-nemotron
+    api: openai
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model: nvidia/nemotron-3-ultra-550b-a55b:free
+    price_per_million_tokens:
+      input: 0.30
+      output: 1.20
+    limits:
+      requests_per_minute: 20
+      tokens_per_minute: 200000
+      requests_per_day: 50
+    supports_json_mode: false
+    # the free endpoint ignores reasoning_effort; without this cap, reasoning used the whole output limit
+    extra_body:
+      reasoning:
+        enabled: false
+    extra_output_tokens: 1000
+    timeout_s: 120

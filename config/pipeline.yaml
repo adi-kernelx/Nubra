@@ -39,7 +39,7 @@ max_in_flight: 64
 
 eval:
   judge_chain:
-    - groq-gpt-oss-120b
+    - gemini-hydrogen
   concurrency: 2
   max_tokens: 2000
   request_timeout_s: 240
