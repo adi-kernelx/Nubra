@@ -61,6 +61,8 @@ class OpenAIChatAdapter:
             body["response_format"] = {"type": "json_object"}
         if self.cfg.reasoning_effort is not None:
             body["reasoning_effort"] = self.cfg.reasoning_effort
+        if self.cfg.extra_body:
+            body.update(self.cfg.extra_body)
 
         t0 = time.perf_counter()
         try:

@@ -51,6 +51,8 @@ class AnthropicMessagesAdapter:
             body["output_config"] = {"effort": self.cfg.reasoning_effort}
         if system_parts:
             body["system"] = "\n\n".join(system_parts)
+        if self.cfg.extra_body:
+            body.update(self.cfg.extra_body)
 
         t0 = time.perf_counter()
         try:

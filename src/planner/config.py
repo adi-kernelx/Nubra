@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -47,6 +47,9 @@ class ModelConfig(BaseModel):
     # Added to each step's max_tokens for this model, for models whose hidden reasoning or
     # thinking counts against the output limit. Included in budget and rate-limit reservations.
     extra_output_tokens: int = Field(default=0, ge=0)
+    # Provider-specific fields merged into every request body, e.g. OpenRouter's
+    # {"reasoning": {"enabled": false}}. Keys set here override the adapter's own fields.
+    extra_body: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _default_temperature(self) -> ModelConfig:
