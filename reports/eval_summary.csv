@@ -1,0 +1,4 @@
+split,n_scenarios,n_scored,plan_failed,judge_failed,success_rate,quality_mean,quality_ci_low,quality_ci_high,key_point_recall_mean,citation_recall_mean,category_mean,hallucination_rate_micro,cost_usd_mean,latency_p50_ms,latency_p95_ms
+all,24,24,0,0,1.0,0.769,0.6984,0.8356,0.6972,0.6215,0.8333,0.0052,0.006568,26337.0,77645.0
+dev,18,18,0,0,1.0,0.78,0.6992,0.8556,0.7167,0.5833,0.8889,0.0065,0.006784,28439.5,82549.8
+holdout,6,6,0,0,1.0,0.7361,0.6111,0.8556,0.6389,0.7361,0.6667,0.0,0.005922,11298.0,29213.5

@@ -1,0 +1,240 @@
+{
+  "id": "S01",
+  "scenario": "A stockbroker wants to let its retail clients run their own Python strategies through its trading API. What must it do?",
+  "draft_model": "openrouter-nemotron",
+  "judge_model": "gemini-3.1-flash-lite",
+  "metrics": {
+    "key_point_recall": 0.4,
+    "citation_recall": 0.3333,
+    "category": 1.0,
+    "hallucination_rate": 0.0,
+    "unsupported_claims": 0,
+    "total_claims": 16,
+    "quality": 0.6267
+  },
+  "answer": {
+    "plan": [
+      {
+        "step": "Require each retail client to provide a static IP address (primary, and optionally a secondary for redundancy) that will be mapped to their API keys for API access.",
+        "why": "Both NSE circulars mandate static IP whitelisting for any client using API access for algorithmic trading.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 41,
+            "quote": "clients must mandatorily provide the stockbroker with a static IP address(es) which will be mapped to the API keys"
+          }
+        ]
+      },
+      {
+        "step": "Register every client Python strategy with the Exchange under the \"Client Direct API\" category before deployment, except strategies developed by a tech-savvy retail investor that remain within the OPS threshold.",
+        "why": "NSE requires registration of all retail algorithms under Client Direct API, with the sole exception for tech-savvy investors within the OPS threshold.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 43,
+            "quote": "Trading Member seeking registration for providing algos to retail investors is allowed to provide the same under new category “Client Direct API” and members will need to register each algo with the Exchange with the only exception of “Tech Savvy retail investor (within OPS threshold)”"
+          }
+        ]
+      },
+      {
+        "step": "Host all retail algorithm strategies (including client Python strategies) on the broker's own cloud servers/environment.",
+        "why": "NSE explicitly requires all retail algorithms to be hosted on the broker's cloud infrastructure.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "All Retail Algorithms, including those provided by empanelled Algo providers should be hosted on brokers’ cloud servers/environment."
+          }
+        ]
+      },
+      {
+        "step": "Route all algorithmic orders through an electronic/automated risk management system meeting minimum prescribed risk controls.",
+        "why": "NSE mandates that all algo orders must pass through automated RMS with minimum risk controls.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 48,
+            "quote": "Trading member shall ensure that all algorithmic orders are routed through electronic / automated risk management system and meets the minimum levels of risk controls as specified below"
+          }
+        ]
+      },
+      {
+        "step": "Provide the client with the prescribed Terms and Conditions (Annexure 11) for availing the API/Algo Provider facility and obtain client acceptance.",
+        "why": "NSE requires the broker to provide the standardized Terms and Conditions to the client for API/Algo facility.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "The “Terms and Conditions” shall be provided to the client for availing the API /Algo Provider facility as per format attached Annexure 11."
+          }
+        ]
+      },
+      {
+        "step": "Ensure API access is granted only through unique vendor/client-specific API keys with static IP whitelisting to maintain identification and traceability of the end investor.",
+        "why": "NSE prohibits open APIs and requires unique API keys plus static IP whitelisting for traceability.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading Member shall not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker to ensure identification and traceability of the end user (i.e. investor)"
+          }
+        ]
+      },
+      {
+        "step": "Implement systems and procedures to detect, identify, and categorize all orders above the specified threshold as algo orders with appropriate tagging.",
+        "why": "NSE requires brokers to have systems to identify and tag algo orders above the OPS threshold.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading Member to ensure that they have systems and procedures in place to detect/identify and categorize all orders above the specified threshold as algo orders."
+          }
+        ]
+      },
+      {
+        "step": "Comply with SEBI cyber security circular (SEBI/HO/ITD1/ITD_CSC_EXT/P/CIR/2024/113 dated August 20, 2024) and other SEBI/Exchange directives for API/Algo system security features.",
+        "why": "NSE mandates compliance with SEBI cyber security circular and other directives for API/Algo system security.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "The API /Algo Provider system shall have sufficient security features as prescribed in the SEBI cyber security circular no SEBI/HO/ITD1/ITD_CSC_EXT/P/CIR/2024/113 dated August 20, 2024, other SEBI / Exchanges directives from time to time."
+          }
+        ]
+      },
+      {
+        "step": "Confirm compliance with all API/Algo Provider requirements when submitting the application to the Exchange.",
+        "why": "NSE requires trading members to confirm compliance of all requirements when applying for API/Algo Provider registration.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading members, while submitting the application for API /Algo Provider with the Exchange are required to confirm compliance of the above."
+          }
+        ]
+      },
+      {
+        "step": "Ensure the broker assumes full responsibility and liability for all orders emanating through their API/Algo Provider systems and permits only eligible clients to use the facility.",
+        "why": "NSE makes the broker fully responsible and liable for all API/Algo orders and requires eligibility verification.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "The broker shall be fully responsible and liable for all orders emanating through their API /Algo Provider systems. It shall be the responsibility of the broker to ensure that only clients who fulfil the eligibility criteria are permitted to use the API /Algo Provider facility."
+          }
+        ]
+      },
+      {
+        "step": "Meet SEBI glide-path milestones: apply for registration of at least one retail algo strategy by 31 Oct 2025, complete registration of retail algo products by 30 Nov 2025, participate in mock session by 3 Jan 2026, and be fully compliant by 1 Apr 2026.",
+        "why": "SEBI glide-path circular sets mandatory milestones for stock brokers to onboard retail clients for API-based algo trading.",
+        "citations": [
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 2,
+            "quote": "Milestone 1 – Retail algo product coming through API (In-house and through vendors) and at least one algo strategy shall be applied for registration with exchange by 31st October 2025. Milestone 2 - Registration of retail algo products coming through API (In-house and through vendors) and few algo strategies for retail algo with exchange shall be completed by 30th November 2025. Milestone 3 - Stock broker shall participate in at least one mock session with the new functionality which is complete in all aspects by January 03, 2026."
+          },
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 2,
+            "quote": "W.e.f. April 01, 2026, algo framework specified in circular dated February 04, 2025 along with implementation standards and detailed operational modalities (issued by exchanges) will be applicable for all stock brokers."
+          }
+        ]
+      }
+    ],
+    "not_allowed": [
+      {
+        "what": "Allow clients to run Python strategies via open/unrestricted API access without unique API keys and static IP whitelisting.",
+        "alternative": "Provide API access only through unique vendor/client-specific API keys with static IP whitelisting by the broker.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading Member shall not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker"
+          }
+        ]
+      },
+      {
+        "what": "Host client Python strategies on client's own infrastructure or third-party cloud (not broker's cloud).",
+        "alternative": "Host all retail algorithms on the broker's own cloud servers/environment.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "All Retail Algorithms, including those provided by empanelled Algo providers should be hosted on brokers’ cloud servers/environment."
+          }
+        ]
+      },
+      {
+        "what": "Deploy client Python strategies without Exchange registration (except for tech-savvy retail investors within OPS threshold).",
+        "alternative": "Register each client strategy with the Exchange under \"Client Direct API\" category before deployment.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 43,
+            "quote": "members will need to register each algo with the Exchange with the only exception of “Tech Savvy retail investor (within OPS threshold)”"
+          }
+        ]
+      },
+      {
+        "what": "Route algorithmic orders without an electronic/automated risk management system meeting minimum prescribed controls.",
+        "alternative": "Route all algorithmic orders through an electronic/automated risk management system meeting minimum risk controls.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 48,
+            "quote": "Trading member shall ensure that all algorithmic orders are routed through electronic / automated risk management system and meets the minimum levels of risk controls as specified below"
+          }
+        ]
+      },
+      {
+        "what": "Onboard new retail clients for API-based algo trading after 5 Jan 2026 if glide-path milestones are not met.",
+        "alternative": "Meet all SEBI glide-path milestones (registration by 31 Oct 2025, completion by 30 Nov 2025, mock session by 3 Jan 2026) to continue onboarding.",
+        "citations": [
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 2,
+            "quote": "Stock brokers, who fail to adhere to the above milestones, shall be barred from onboarding new retail clients for API based algo trading framework w.e.f. January 05, 2026."
+          }
+        ]
+      }
+    ],
+    "open_questions": [
+      {
+        "question": "What are the exact eligibility criteria a retail client must fulfil to be permitted to use the API/Algo Provider facility?",
+        "why_unclear": "Context states the broker must ensure \"only clients who fulfil the eligibility criteria are permitted\" (C5) but does not enumerate the criteria in the provided blocks."
+      },
+      {
+        "question": "What are the detailed minimum risk control specifications the automated RMS must meet for retail algo orders?",
+        "why_unclear": "Context mentions \"minimum levels of risk controls as specified below\" (C3) but the subsequent specifications are not included in the provided blocks."
+      },
+      {
+        "question": "What is the exact content and format of the Terms and Conditions (Annexure 11) that must be provided to clients?",
+        "why_unclear": "Context references \"format attached Annexure 11\" (C5) but the annexure itself is not provided in the blocks."
+      }
+    ],
+    "usage": {
+      "cost_usd": 0.007933,
+      "input_tokens": 12873,
+      "output_tokens": 3100,
+      "latency_ms": 78062,
+      "models": [
+        {
+          "step": "analyze",
+          "model": "groq-gpt-oss-20b"
+        },
+        {
+          "step": "draft",
+          "model": "openrouter-nemotron"
+        },
+        {
+          "step": "oqcheck",
+          "model": "gemini-flash-lite"
+        },
+        {
+          "step": "verify",
+          "model": "gemini-flash-lite"
+        }
+      ]
+    }
+  }
+}

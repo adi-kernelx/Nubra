@@ -1,0 +1,175 @@
+{
+  "id": "S03",
+  "scenario": "A fintech app with no SEBI registration wants to place orders for its users through a broker's API using one shared API key. Is this possible, and if not, what is the nearest compliant setup?",
+  "draft_model": "openrouter-nemotron",
+  "judge_model": "gemini-3.1-flash-lite",
+  "metrics": {
+    "key_point_recall": 1.0,
+    "citation_recall": 0.3333,
+    "category": 1.0,
+    "hallucination_rate": 0.0,
+    "unsupported_claims": 0,
+    "total_claims": 9,
+    "quality": 0.8667
+  },
+  "answer": {
+    "plan": [
+      {
+        "step": "Ensure each end-user client gets a unique client-specific API key and static IP whitelisted by the broker",
+        "why": "Regulations prohibit shared API keys and mandate unique identification and traceability of each investor",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "access is being provided only through a unique vendor client specific API key and static IP whitelisted by the broker for retail users"
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "access is being provided only through a unique client specific API key and static IP whitelisted by the broker to ensure identification and traceability the end user i.e. investor"
+          }
+        ]
+      },
+      {
+        "step": "Implement OAuth or SEBI-mandated 2FA authentication for all API access",
+        "why": "Only OAuth/2FA authentication mechanisms are permitted; all others must be discontinued",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "Brokers shall be required to have OAuth (Open Authentication) based authentication only or any authentication mechanism allowed / communicated by the Exchange / SEBI"
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading members shall be required to have OAuth (Open Authentication) / SEBI mandated 2FA based authentication only or any authentication mechanism allowed / communicated by the Exchange / SEBI from time to time. All other authentication mechanisms shall be discontinued."
+          }
+        ]
+      },
+      {
+        "step": "Host all retail algorithms on broker's cloud servers/environment",
+        "why": "Regulations require all retail algorithms to be hosted on broker's infrastructure for security and oversight",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "All Retail Algorithms, including those provided by empanelled Algo providers should be hosted on brokers’ cloud servers/environment."
+          }
+        ]
+      },
+      {
+        "step": "Obtain prior exchange registration/approval for all algorithms before deployment",
+        "why": "Clients must ensure new algorithms and changes to existing approved algorithms are not used without prior exchange approval",
+        "citations": [
+          {
+            "document": "07_NSE_2025-07-22_Annexure-9_Client-Terms.pdf",
+            "page": 1,
+            "quote": "The client shall ensure that new algorithms and changes to existing approved algorithms are not used through the API/ALGO PROVIDER facility without prior approval of concerned stock exchanges."
+          }
+        ]
+      },
+      {
+        "step": "Ensure broker submits API registration request to exchange for the algo provider's product",
+        "why": "Brokers providing API services must register with the exchange for inhouse/empanelled vendor products",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 7,
+            "quote": "Brokers desirous of providing API services to Investors shall be required to submit request for “API” registration for products developed “Inhouse” / Empanelled Vendor."
+          }
+        ]
+      },
+      {
+        "step": "Implement systems to detect and categorize orders above specified threshold as algo orders",
+        "why": "Trading members must have procedures to identify and categorize all orders above the specified threshold as algo orders",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading Member to ensure that they have systems and procedures in place to detect/identify and categorize all orders above the specified threshold as algo orders."
+          }
+        ]
+      },
+      {
+        "step": "Maintain audit trails with unique numbering for all client orders/trades and conduct periodic systems audits",
+        "why": "Brokers must maintain activity logs with audit trails and submit periodic system audit certificates to the exchange",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading members should maintain all activities/ alerts log with audit trail facility. The API /Algo Provider Server should have internally generated unique numbering for all such client order/trades."
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "A systems audit of the API /Algo Provider systems and software shall be periodically carried out by the broker as may be specified by the exchange and certificate in this regard shall be submitted to the exchange."
+          }
+        ]
+      },
+      {
+        "step": "Ensure compliance with the Retail Algo framework which was implemented with effect from April 1, 2026.",
+        "why": "Document 12_NSE_2026-11-20_Static-IP-Undertaking.pdf states that the framework was implemented starting April 1, 2026.",
+        "citations": [
+          {
+            "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+            "page": 1,
+            "quote": "The Retail Algo framework was implemented with effect from April 1, 2026."
+          }
+        ]
+      }
+    ],
+    "not_allowed": [
+      {
+        "what": "Non-registered fintech entity placing orders for users through a broker's API using one shared API key",
+        "alternative": "Register as an Algo Provider with SEBI, get empanelled through a broker, and ensure each end-user gets a unique client-specific API key with static IP whitelisting",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "access is being provided only through a unique vendor client specific API key and static IP whitelisted by the broker for retail users"
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "access is being provided only through a unique client specific API key and static IP whitelisted by the broker to ensure identification and traceability the end user i.e. investor"
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 46,
+            "quote": "Trading Member shall not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker to ensure identification and traceability of the end user (i.e. investor)"
+          }
+        ]
+      }
+    ],
+    "open_questions": [
+      {
+        "question": "What are the specific eligibility criteria for clients to use API/Algo Provider facility?",
+        "why_unclear": "Context states broker must ensure 'only clients who fulfil the eligibility criteria are permitted' but does not define the criteria"
+      }
+    ],
+    "usage": {
+      "cost_usd": 0.006464,
+      "input_tokens": 10391,
+      "output_tokens": 2659,
+      "latency_ms": 43629,
+      "models": [
+        {
+          "step": "analyze",
+          "model": "groq-gpt-oss-20b"
+        },
+        {
+          "step": "draft",
+          "model": "openrouter-nemotron"
+        },
+        {
+          "step": "oqcheck",
+          "model": "gemini-flash-lite"
+        },
+        {
+          "step": "verify",
+          "model": "gemini-flash-lite"
+        }
+      ]
+    }
+  }
+}

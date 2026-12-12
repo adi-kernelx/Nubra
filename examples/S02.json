@@ -1,0 +1,116 @@
+{
+  "id": "S02",
+  "scenario": "A research analyst wants to sell a strategy whose logic is hidden from subscribers and that places orders for them automatically, through several brokers. How can this be done compliantly?",
+  "draft_model": "gemini-3.6-flash",
+  "judge_model": "gemini-3.1-flash-lite",
+  "metrics": {
+    "key_point_recall": 0.25,
+    "citation_recall": 0.0,
+    "category": 0.0,
+    "hallucination_rate": 0.0,
+    "unsupported_claims": 0,
+    "total_claims": 6,
+    "quality": 0.3
+  },
+  "answer": {
+    "plan": [
+      {
+        "step": "Maintain a detailed research report for the hidden logic (Black box) algo and confirm to the exchanges that such report has been maintained.",
+        "why": "For Black box Algos where the logic is not known to the user, an RA providing the algo must maintain a detailed research report and confirm its maintenance to the exchanges.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 5,
+            "quote": "Register as a Research Analyst and maintain a detailed research report for each such algo and confirm to the exchanges that such report has been maintained."
+          }
+        ]
+      },
+      {
+        "step": "Re-register the algo as a fresh algo and maintain a detailed research report whenever there is any change in the governing logic.",
+        "why": "Any modification in the governing logic of a Black box algo requires re-registration and a updated detailed research report.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 5,
+            "quote": "In case of any change in the logic governing the algo, register such algo as a fresh algo and maintain a detailed research 5 Execution"
+          }
+        ]
+      },
+      {
+        "step": "Participate in monthly mock/simulation testing for the registered algo.",
+        "why": "All registered retail algos are mandatory participants in monthly mock/simulation environments.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 15,
+            "quote": "All registered retail algos are required to participate in mock/simulation on a monthly basis."
+          }
+        ]
+      },
+      {
+        "step": "Enter into detailed confidentiality, non-disclosure, and encrypted submission agreements with the concerned brokers and vendors.",
+        "why": "A detailed agreement covering confidentiality, non-disclosure, and encrypted submissions must be executed between the concerned parties.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 15,
+            "quote": "In all the above cases, a detailed agreement with respect to confidentiality clauses, non-disclosure agreements, encrypted submissions etc. needs to be entered between the concerned parties"
+          }
+        ]
+      },
+      {
+        "step": "Conduct an annual audit of compliance with RA regulations through an ICAI, ICSI, or ICMAI member and submit the audit report.",
+        "why": "Research analysts are required to undergo an annual compliance audit by a qualified professional auditor.",
+        "citations": [
+          {
+            "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+            "page": 21,
+            "quote": "Research analyst or research entity shall conduct annual audit in respect of compliance with these regulations from a member of Institute of Chartered Accountants of India or Institute of Company Secretaries of India"
+          }
+        ]
+      },
+      {
+        "step": "Obtain client consent on the standard terms of service incorporating mandatory regulatory risk disclosures.",
+        "why": "Subscribers/clients must acknowledge and consent to standard terms including market risks and non-recourse for investment losses.",
+        "citations": [
+          {
+            "document": "15_SEBI_2026-02-06_RA-Master-Circular.pdf",
+            "page": 57,
+            "quote": "Standard Terms of Service: The consent of client shall be taken on the following understanding:"
+          }
+        ]
+      }
+    ],
+    "not_allowed": [],
+    "open_questions": [
+      {
+        "question": "Does the Research Analyst's current automated order placement flow comply with broker API integration requirements across all targeted brokers?",
+        "why_unclear": "The context specifies that algo provider products operate solely through APIs provided by Trading Members/Brokers, but the technical implementation details for placing automated orders across multiple specific brokers are not provided in the context."
+      }
+    ],
+    "usage": {
+      "cost_usd": 0.024672,
+      "input_tokens": 15735,
+      "output_tokens": 6614,
+      "latency_ms": 107981,
+      "models": [
+        {
+          "step": "analyze",
+          "model": "groq-gpt-oss-20b"
+        },
+        {
+          "step": "draft",
+          "model": "gemini-3.6-flash"
+        },
+        {
+          "step": "oqcheck",
+          "model": "gemini-flash-lite"
+        },
+        {
+          "step": "verify",
+          "model": "gemini-flash-lite"
+        }
+      ]
+    }
+  }
+}
