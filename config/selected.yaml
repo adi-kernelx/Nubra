@@ -4,6 +4,8 @@
 # n: 18
 # ci_95: [0.5137, 0.6971]
 # date: 2026-12-10
+# draft chain changed by hand on 2026-12-13 after a 6-scenario test:
+# Nemotron drafts raised key-point recall (0.50 vs 0.37); quality above is the optimizer run
 analyze:
 - groq-gpt-oss-20b
 - groq-gpt-oss-120b
@@ -12,9 +14,9 @@ analyze:
 - openrouter-free
 - gemini-flash
 draft:
+- openrouter-nemotron
+- gemini-3.6-flash
 - gemini-flash-lite
-- openrouter-free
-- gemini-flash
 verify:
 - gemini-flash-lite
 - groq-gpt-oss-20b

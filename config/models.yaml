@@ -85,7 +85,7 @@ models:
     supports_json_mode: true
     timeout_s: 60
 
-  # price and free-tier limits are estimates; check aistudio.google.com/rate-limit
+  # free tier measured at 20 requests/day; price is an estimate
   - id: gemini-hydrogen
     api: openai
     base_url: https://generativelanguage.googleapis.com/v1beta/openai/
@@ -97,7 +97,7 @@ models:
     limits:
       requests_per_minute: 5
       tokens_per_minute: 250000
-      requests_per_day: 100
+      requests_per_day: 20
     supports_json_mode: true
     reasoning_effort: low
     timeout_s: 120

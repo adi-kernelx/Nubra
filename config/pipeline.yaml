@@ -39,7 +39,7 @@ max_in_flight: 64
 
 eval:
   judge_chain:
-    - gemini-hydrogen
+    - gemini-3.1-flash-lite
   concurrency: 2
   max_tokens: 2000
   request_timeout_s: 240
