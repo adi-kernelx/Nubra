@@ -15,8 +15,9 @@ class ParseError(Exception):
 
 
 class BadModelOutputError(Exception):
-    def __init__(self, step: str, message: str) -> None:
+    def __init__(self, step: str, message: str, model_id: str | None = None) -> None:
         self.step = step
+        self.model_id = model_id
         super().__init__(f"Bad output on step '{step}': {message}")
 
 

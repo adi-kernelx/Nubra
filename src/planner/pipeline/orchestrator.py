@@ -81,7 +81,7 @@ async def _call_and_parse(
         try:
             return parse_json(comp2.text, schema), comp2
         except ParseError as exc2:
-            raise BadModelOutputError(step, str(exc2)) from exc2
+            raise BadModelOutputError(step, str(exc2), model_id=comp2.model_id) from exc2
 
 
 def _format_block(cid: str, ch: Chunk, state: AppState) -> str:
@@ -261,17 +261,26 @@ async def plan_with_details(
     draft_out: DraftOutput | None = None
     c_dr: Completion | None = None
     while draft_chain:
-        cand_out, cand_comp = await _call_and_parse(
-            state,
-            "draft",
-            draft_prompt,
-            state.pipeline_cfg.steps.draft.max_tokens,
-            DraftOutput,
-            deadline,
-            budget,
-            chain_override=draft_chain,
-            step_cache=step_cache,
-        )
+        try:
+            cand_out, cand_comp = await _call_and_parse(
+                state,
+                "draft",
+                draft_prompt,
+                state.pipeline_cfg.steps.draft.max_tokens,
+                DraftOutput,
+                deadline,
+                budget,
+                chain_override=draft_chain,
+                step_cache=step_cache,
+            )
+        except BadModelOutputError as exc:
+            # Malformed JSON even after one repair call: try the next model in the chain.
+            if exc.model_id is None or exc.model_id not in draft_chain or len(draft_chain) == 1:
+                raise
+            logger.warning("Bad draft output from model=%s; retrying without it", exc.model_id)
+            budget.attempts.append(AttemptLog("draft", exc.model_id, "bad_output", 0.0))
+            draft_chain = [m for m in draft_chain if m != exc.model_id]
+            continue
         if cand_out.plan or cand_out.not_allowed or cand_out.open_questions:
             draft_out, c_dr = cand_out, cand_comp
             break

@@ -165,3 +165,40 @@ async def test_all_empty_drafts_return_default_open_question() -> None:
     assert len(resp.open_questions) == 1
     assert resp.open_questions[0].question == "The provided documents did not yield an answer for this scenario."
     assert sum(1 for att in details["attempts"] if att["outcome"] == "empty_output") == 2
+
+
+@pytest.mark.asyncio
+async def test_malformed_draft_after_repair_falls_back_to_next_model() -> None:
+    chunk = Chunk(
+        chunk_id="05-p007-001",
+        doc_id="05",
+        document="05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+        page=7,
+        section_path="7.1",
+        text="Trading members shall register every algo strategy before deployment.",
+        source="text",
+        status="in_force",
+    )
+    analyze_json = json.dumps({"actor": "broker", "activities": ["deploy algo"], "queries": ["register algo"]})
+    malformed = json.dumps({"plan": ["step text", "why"], "not_allowed": [], "open_questions": []})
+    good_draft = json.dumps(
+        {
+            "plan": [
+                {
+                    "step": "Register every algo strategy",
+                    "why": "Required prior to deployment",
+                    "citations": [{"id": "C1", "quote": "register every algo strategy before deployment"}],
+                }
+            ],
+            "not_allowed": [],
+            "open_questions": [],
+        }
+    )
+    a = _SeqAdapter("A", [analyze_json, malformed, malformed])  # draft + repair both malformed
+    b = _SeqAdapter("B", [good_draft])
+    state = _state_with(a, b, chunk)
+
+    resp, details = await plan_with_details(state, "Broker deploying retail algo", 0.05)
+    assert len(resp.plan) == 1
+    assert [m.model for m in resp.usage.models if m.step == "draft"] == ["B"]
+    assert any(att["model"] == "A" and att["outcome"] == "bad_output" for att in details["attempts"])
